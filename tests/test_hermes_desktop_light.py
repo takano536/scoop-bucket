@@ -391,6 +391,30 @@ class HandoffSelectionTests(unittest.TestCase):
             with self.subTest(channel=channel.name):
                 self.assertEqual(light._handoff_artifact(files, self.NAME, channel)["sha256"], "c" * 64)
 
+    def test_per_architecture_bundles_and_autoupdate_manifest_are_not_selected(self):
+        # This is the shape of the canary receipt since upstream began staging
+        # every built bundle under the core version, plus the AutoUpdate
+        # recorder's digest-bound manifest.
+        universal = "HermesBundled-26.1130.23.2922-win.msixbundle"
+        files = [
+            {"path": "HermesBundled-0.23.5+canary.20261130T232922Z-win-arm64.msixbundle", "sha256": "e" * 64, "size": 1},
+            {"path": "HermesBundled-0.23.5+canary.20261130T232922Z-win-x64.msixbundle", "sha256": "f" * 64, "size": 2},
+            {"path": universal, "sha256": "c" * 64, "size": 3},
+            {"path": "Store-HermesBundled-2026.8015.1762.0-win.msixbundle", "sha256": "d" * 64, "size": 4},
+            {"path": "windows-autoupdate.json", "sha256": "a" * 64, "size": 5},
+        ]
+        for channel in light.CHANNELS.values():
+            with self.subTest(channel=channel.name):
+                self.assertEqual(light._handoff_artifact(files, universal, channel)["sha256"], "c" * 64)
+
+    def test_unknown_architecture_bundle_still_fails_closed(self):
+        files = [
+            {"path": self.NAME, "sha256": "c" * 64, "size": 1},
+            {"path": "HermesBundled-0.23.5+canary.20261130T232922Z-win-ia64.msixbundle", "sha256": "e" * 64, "size": 2},
+        ]
+        with self.assertRaises(light.ProvenanceError):
+            light._handoff_artifact(files, self.NAME, light.CHANNELS["stable"])
+
     def test_duplicate_missing_or_foreign_bundles_fail_closed(self):
         row = {"path": self.NAME, "sha256": "c" * 64, "size": 1}
         channel = light.CHANNELS["stable"]
