@@ -93,8 +93,9 @@ tag archive packageを読み、feedのversion/sizeとcommit、channel固有のpa
 `RELEASE_CLAIM_TAG`/`RELEASE_CLAIM_OBJECT`として要求する。そのためbuildはrelease tag
 （`vX.Y.Z`）を`--tag`に、claim tag/objectを環境変数に渡し、bucket側でclaim refが
 admitted tag objectへ解決することを確認する。claim refを持たないarchive tagは失敗させる。
-stableのhandoffはsideload bundleとStore提出用bundleの2件を持つが、配布対象はsideload
-bundleだけであり、Store bundleだけのreceiptは失敗とする。公式配布源URL、Desktop
+handoffはsideload bundle、Store提出用bundle、同一releaseのper-architecture bundle、
+AutoUpdate manifestを持ち得るが、配布対象はuniversalなsideload bundleだけであり、それを
+一意に選べないreceiptや未知のartifactを含むreceiptは失敗とする。公式配布源URL、Desktop
 channel/version、build tag、release tag、upstream commit、package SHA/ETag、bucket-side
 build commitをRelease bodyと`provenance.json`へ記録する。
 

@@ -56,6 +56,9 @@ LEGACY_CANARY_TAG = re.compile(r"^v[^+\s]+\+canary\.(?P<stamp>20\d{6}T\d{6}Z)$")
 STABLE_BUILD_TAG = re.compile(r"^(?:rc\.[1-9]\d*-)?v\d+\.\d+\.\d+$")
 FULL_SHA = re.compile(r"^[a-f0-9]{40}$")
 SHA256 = re.compile(r"^[a-f0-9]{64}$")
+# The sideload receipt also carries the per-architecture bundles the universal
+# one is built from; this bucket publishes only the universal bundle.
+PER_ARCH_BUNDLE = re.compile(r"^HermesBundled-.+-win-(?:x64|arm64)\.msixbundle$")
 
 
 class Channel(NamedTuple):
@@ -503,6 +506,16 @@ def _release_tag_for_build_tag(tag: str) -> str:
     return match.group(1) if match else tag
 
 
+def _handoff_auxiliary(path: str) -> bool:
+    """Return whether an extra receipt row is a known non-feed artifact."""
+    # A windows-universal receipt lists every Windows bundle the build
+    # produced: the per-architecture sideload bundles and, once the AutoUpdate
+    # recorder runs, its digest-bound manifest.  The per-architecture names
+    # carry upstream's core version, not the feed's 4-part product version, so
+    # match their shape rather than deriving them from the universal name.
+    return path == "windows-autoupdate.json" or PER_ARCH_BUNDLE.fullmatch(path) is not None
+
+
 def _handoff_artifact(files, expected_name: str, channel: Channel) -> dict:
     """Return the sideload bundle row a channel publishes for this version."""
     if not isinstance(files, list) or not files or not all(isinstance(row, dict) for row in files):
@@ -513,7 +526,13 @@ def _handoff_artifact(files, expected_name: str, channel: Channel) -> dict:
     extra = [row for row in files if row.get("path") != expected_name]
     # The stable channel also stages a Store-submission bundle.  It is never
     # distributed by this bucket and must not be mistaken for the sideload one.
-    if any(not str(row.get("path", "")).startswith("Store-") for row in extra):
+    # The same holds for the per-architecture and AutoUpdate rows above; any
+    # other path means the receipt is not one this channel may trust.
+    if any(
+        not str(row.get("path", "")).startswith("Store-")
+        and not _handoff_auxiliary(str(row.get("path", "")))
+        for row in extra
+    ):
         raise ProvenanceError("Desktop handoff receipt carries artifacts this channel does not publish")
     return selected[0]
 
