@@ -138,7 +138,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "fetch failed for bucket commit $BucketCommit" }
     & git -C $bucketClone checkout --detach $BucketCommit
     if ($LASTEXITCODE -ne 0) { throw "checkout failed for bucket commit $BucketCommit" }
-    $installOutput = Invoke-CapturedScoop -Name 'scoop-install' -Arguments @('install', "$alias/$appName")
+    # A fresh runner has no LAST_UPDATE, so Scoop would self-update and pull every
+    # bucket before installing. The verify bucket is pinned to BucketCommit, and
+    # that implicit pull fails on the detached HEAD.
+    $installOutput = Invoke-CapturedScoop -Name 'scoop-install' -Arguments @('install', '--no-update-scoop', "$alias/$appName")
     $bucketHead = (& git -C $bucketClone rev-parse HEAD).Trim()
     if ($bucketHead -ne $BucketCommit) {
         throw "Scoop bucket moved to $bucketHead during install; expected $BucketCommit"
