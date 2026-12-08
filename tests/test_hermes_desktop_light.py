@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import importlib.util
 import json
 import os
@@ -87,6 +89,45 @@ class VersionTests(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 light.light_package_version(value)
+
+
+class LicenseTests(unittest.TestCase):
+    commit = "a" * 40
+
+    def license_sha(self, content, spdx_id="MIT"):
+        record = {
+            "license": {"spdx_id": spdx_id},
+            "content": base64.b64encode(content).decode("ascii"),
+        }
+        with patch.object(light, "api", return_value=record):
+            return light.license_sha(self.commit)
+
+    def test_reviewed_mit_license_is_admitted(self):
+        self.assertEqual(
+            self.license_sha(light.REVIEWED_MIT_LICENSE),
+            hashlib.sha256(light.REVIEWED_MIT_LICENSE).hexdigest(),
+        )
+
+    def test_reviewed_notice_appendix_is_admitted_when_github_reports_noassertion(self):
+        content = light.REVIEWED_MIT_LICENSE + light.REVIEWED_LICENSE_APPENDICES[0]
+        with patch("builtins.print"):
+            digest = self.license_sha(content, spdx_id="NOASSERTION")
+        self.assertEqual(digest, hashlib.sha256(content).hexdigest())
+
+    def test_unreviewed_appendix_fails_closed(self):
+        content = light.REVIEWED_MIT_LICENSE + b"\n---\n\nNo redistribution\n"
+        with self.assertRaisesRegex(ValueError, "unreviewed appendix"):
+            self.license_sha(content, spdx_id="NOASSERTION")
+
+    def test_changed_mit_grant_fails_closed_even_when_github_reports_mit(self):
+        content = light.REVIEWED_MIT_LICENSE.replace(b"without restriction", b"with restrictions")
+        with self.assertRaisesRegex(ValueError, "reviewed MIT text"):
+            self.license_sha(content)
+
+    def test_missing_license_content_fails_closed(self):
+        with patch.object(light, "api", return_value={"license": {"spdx_id": "MIT"}}):
+            with self.assertRaisesRegex(ValueError, "no readable LICENSE"):
+                light.license_sha(self.commit)
 
 
 class PlannerTests(unittest.TestCase):

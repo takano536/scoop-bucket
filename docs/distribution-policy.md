@@ -122,7 +122,11 @@ version/tag/assetsを再利用してno-opにする。canaryとstableは別のパ
 
 保持する条件は既存と同じである。exact Windows build、Light payload、MIT license、
 third-party notices、native launch/remote gateway acceptance、artifactと公開URLのSHA256
-検証を行う。Windows buildは`product-identity.cjs`から実行ファイル名を解決し、channel固有の
+検証を行う。上流`LICENSE`はexact commitの本文が、レビュー済みのMIT本文と既知の追記notice
+の完全一致であることを検証する。GitHubのlicense classifierが追記noticeで`NOASSERTION`を
+返しても、本文がレビュー済みなら受け入れる。未レビューの追記やMIT本文の変更はfail closedとし、
+メンテナの確認を要求する。
+Windows buildは`product-identity.cjs`から実行ファイル名を解決し、channel固有の
 identity（stable=`Hermes Light.exe`、canary=`hermes-light-canary.exe`）と一致しない場合は
 失敗する。失敗・unsupported skipでは現在のinstallable versionを保持する。
 Releaseはchannel由来のunofficial prereleaseとして別tagに作成し、既存Release/past versionを
