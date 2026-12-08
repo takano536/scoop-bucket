@@ -665,17 +665,74 @@ def supports_light(commit: str) -> bool:
     return True
 
 
+# The exact upstream LICENSE the bucket has reviewed for redistribution: the
+# unchanged Hermes MIT grant, followed by upstream's reviewed notice appendices.
+# GitHub's license classifier reports NOASSERTION as soon as a notice is
+# appended, so admission is decided by these bytes, never by that label.
+REVIEWED_MIT_LICENSE = (
+    b"MIT License\n"
+    b"\n"
+    b"Copyright (c) 2025 Nous Research\n"
+    b"\n"
+    b"Permission is hereby granted, free of charge, to any person obtaining a copy\n"
+    b"of this software and associated documentation files (the \"Software\"), to deal\n"
+    b"in the Software without restriction, including without limitation the rights\n"
+    b"to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n"
+    b"copies of the Software, and to permit persons to whom the Software is\n"
+    b"furnished to do so, subject to the following conditions:\n"
+    b"\n"
+    b"The above copyright notice and this permission notice shall be included in all\n"
+    b"copies or substantial portions of the Software.\n"
+    b"\n"
+    b"THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n"
+    b"IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n"
+    b"FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
+    b"AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n"
+    b"LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n"
+    b"OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
+    b"SOFTWARE.\n"
+)
+REVIEWED_LICENSE_APPENDICES = (
+    b"\n"
+    b"---\n"
+    b"\n"
+    b"Third-Party Credentials and Fork Notice\n"
+    b"\n"
+    b"Open-source forks and redistributions of Hermes Agent need their own Google\n"
+    b"Cloud OAuth client and must not reuse Nous Research's Google Cloud OAuth Client\n"
+    b"ID. A fork's or redistribution's own OAuth client will not get Connect with\n"
+    b"Gemini access unless it is approved by Google. The MIT License above applies to\n"
+    b"the software source code and does not grant permission to reuse Nous Research's\n"
+    b"registered client credentials.\n",
+)
+
+
 def license_sha(commit: str) -> str:
+    """Return the digest of the complete LICENSE the release is redistributed under.
+
+    Admission requires the reviewed MIT grant verbatim plus zero or more
+    reviewed appendices; anything else fails closed for a maintainer review.
+    """
     commit = _commit(commit)
     record = api(f"repos/{UPSTREAM}/license?ref={commit}")
-    if record.get("license", {}).get("spdx_id") != "MIT":
-        raise ValueError("Upstream exact Desktop release commit is not MIT licensed")
     try:
         content = base64.b64decode("".join(str(record["content"]).split()), validate=True)
     except (KeyError, ValueError) as exc:
         raise ValueError("Upstream exact Desktop release has no readable LICENSE") from exc
-    if not content.lstrip().startswith(b"MIT License"):
-        raise ValueError("Upstream exact Desktop release LICENSE is not MIT")
+    if not content.startswith(REVIEWED_MIT_LICENSE):
+        raise ValueError("Upstream exact Desktop release LICENSE is not the reviewed MIT text")
+    remainder = content[len(REVIEWED_MIT_LICENSE):]
+    while remainder:
+        for reviewed in REVIEWED_LICENSE_APPENDICES:
+            if remainder.startswith(reviewed):
+                remainder = remainder[len(reviewed):]
+                break
+        else:
+            raise ValueError("Upstream exact Desktop release LICENSE has an unreviewed appendix")
+    license_record = record.get("license")
+    spdx_id = license_record.get("spdx_id") if isinstance(license_record, dict) else None
+    if spdx_id != "MIT":
+        print(f"::notice::LICENSE is the reviewed text although GitHub classifies it as {spdx_id}")
     return hashlib.sha256(content).hexdigest()
 
 
