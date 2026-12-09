@@ -274,7 +274,8 @@ asset-origin manifestはCSS、font、image、wasm、worker等のVite出力ごと
 originating source pathを記録する。notice stepは`app.asar/dist`と
 `app.asar.unpacked/dist`の全ファイル（JS/CSS/assetを含む）を列挙し、JSはsource
 map/metafile、その他はasset-origin manifestまたは`apps/desktop/src`/`public`/
-`electron`等の明示的app-owned sourceを優先してpackage/app-owned originを解決する。
+`electron`、`apps/docs/public`（catalog artwork。stableの旧`website/static`も同様）等の
+明示的app-owned sourceを優先してpackage/app-owned originを解決する。
 source mapの欠落・chunkの非対応、distとASAR/unpackedの出力比較差は、まず
 `auditLimitations`として記録する。宣言されたproduction dependencies、lockfile、
 build config、上流source、既存noticeで対象package/versionが解決できた場合は、この
