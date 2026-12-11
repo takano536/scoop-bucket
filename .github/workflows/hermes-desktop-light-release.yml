@@ -123,7 +123,9 @@ jobs:
           name: hermes-desktop-light-${{ inputs.channel }}-windows-x64
           path: output/*
           if-no-files-found: error
-          retention-days: 14
+          # この成果物（約180MB）は同じrun内の acceptance / publish だけが使う。
+          # 14日保持だと日次ビルドで保管枠(500MB)を超えるため1日にする。
+          retention-days: 1
 
   acceptance:
     needs: [plan, build]
