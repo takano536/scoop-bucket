@@ -46,9 +46,12 @@ class FeedFixtures:
 
 
 class VersionTests(unittest.TestCase):
-    def test_desktop_version_and_revision_identity(self):
-        version = "v0.21.6+canary.20261009T070410Z-r1"
-        self.assertEqual(light.package_version("v0.21.6+canary.20261009T070410Z", "1"), version)
+    def test_desktop_version_identity_has_no_bucket_revision(self):
+        version = "v0.21.6+canary.20261009T070410Z"
+        self.assertEqual(
+            light.package_version("v0.21.6+canary.20261009T070410Z"),
+            version,
+        )
         self.assertEqual(
             light.release_tag(light.APP, version),
             f"{light.APP}/{version}",
@@ -57,32 +60,42 @@ class VersionTests(unittest.TestCase):
             light.artifact_name(light.APP, version),
             f"{light.APP}-{version}-windows-x64.zip",
         )
+        self.assertEqual(light.package_version("rc.3-v0.22.0"), "v0.22.0-rc.3")
 
     def test_writeback_message_matches_the_bucket_update_format(self):
-        version = "v0.23.3+canary.20261120T064609Z-r1"
+        version = "v0.23.3+canary.20261120T064609Z"
         self.assertEqual(
             light.writeback_message(light.APP_BY_CHANNEL["canary"], version),
             f"hermes-desktop-light-canary: Update to version {version}",
         )
         self.assertEqual(
-            light.writeback_message(light.APP_BY_CHANNEL["stable"], "rc.3-v0.22.0-r1"),
-            "hermes-desktop-light: Update to version rc.3-v0.22.0-r1",
+            light.writeback_message(light.APP_BY_CHANNEL["stable"], "v0.22.0-rc.3"),
+            "hermes-desktop-light: Update to version v0.22.0-rc.3",
         )
 
     def test_normal_scoop_ordering_moves_legacy_to_desktop_release(self):
         legacy = "0.0.0-alpha.dev.1-r1"
-        first = "v0.21.6+canary.20261009T070410Z-r1"
-        second = "v0.21.6+canary.20261009T070410Z-r2"
-        future = "v0.21.6+canary.20261010T070410Z-r1"
-        self.assertLess(light.distribution_version_key(legacy), light.distribution_version_key(first))
-        self.assertLess(light.distribution_version_key(first), light.distribution_version_key(second))
-        self.assertLess(light.distribution_version_key(second), light.distribution_version_key(future))
+        revisioned = "v0.21.6+canary.20261009T070410Z-r1"
+        first = "v0.21.6+canary.20261009T070410Z"
+        future = "v0.21.6+canary.20261010T070410Z"
+        self.assertLess(light.distribution_version_key(legacy), light.distribution_version_key(revisioned))
+        self.assertLess(light.distribution_version_key(revisioned), light.distribution_version_key(first))
+        self.assertLess(light.distribution_version_key(first), light.distribution_version_key(future))
+        self.assertLess(
+            light.distribution_version_key("v1.0.4-rc.5"),
+            light.distribution_version_key("v1.0.7-rc.1"),
+        )
+        self.assertLess(
+            light.distribution_version_key("rc.5-v1.0.4-r1"),
+            light.distribution_version_key("v1.0.7-rc.1"),
+        )
 
     def test_invalid_product_versions_fail_closed(self):
         for value in (
             "v0.21.6",
             "rc.3-v0.22",
-            "v0.21.6+canary.20261009T070410Z",
+            "v0.21.6-rc.0",
+            "v0.21.6-rc.01",
             "rc.3-v0.22.0",
             "v0.21.6+canary.20261009T070410Z-r0",
             "rc.3-v0.22.0-r01",
@@ -135,7 +148,7 @@ class PlannerTests(unittest.TestCase):
         self.fixture = FeedFixtures()
         self.result = Mock()
 
-    def run_plan(self, *, event="schedule", pointer=None, current=None, supported=True, revision="1", explicit="false", channel=None):
+    def run_plan(self, *, event="schedule", pointer=None, current=None, supported=True, channel=None):
         with tempfile.TemporaryDirectory() as directory:
             previous = Path.cwd()
             os.chdir(directory)
@@ -148,11 +161,7 @@ class PlannerTests(unittest.TestCase):
                 if current is not None:
                     Path("bucket").mkdir()
                     Path(f"bucket/{app}.json").write_text(json.dumps({"version": current}), encoding="utf-8")
-                env = {
-                    "GITHUB_EVENT_NAME": event,
-                    "BUILD_REVISION": revision,
-                    "REVISION_EXPLICIT": explicit,
-                }
+                env = {"GITHUB_EVENT_NAME": event}
                 with patch.dict(os.environ, env, clear=False), \
                      patch.object(light, "_desktop_feed", return_value=self.fixture.feed), \
                      patch.object(light, "_desktop_provenance", return_value=self.fixture.provenance), \
@@ -165,7 +174,7 @@ class PlannerTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
-    def pointer(self, *, fingerprint="d" * 64, version="v0.21.6+canary.20261009T070410Z-r1"):
+    def pointer(self, *, fingerprint="d" * 64, version="v0.21.6+canary.20261009T070410Z"):
         return {
             "desktopTag": self.fixture.provenance["desktopTag"],
             "commit": self.fixture.provenance["desktopCommit"],
@@ -252,7 +261,7 @@ class PlannerTests(unittest.TestCase):
 
                 with patch.dict(
                     os.environ,
-                    {"GITHUB_EVENT_NAME": "schedule", "BUILD_REVISION": "1", "REVISION_EXPLICIT": "false"},
+                    {"GITHUB_EVENT_NAME": "schedule"},
                     clear=False,
                 ), patch.object(light, "_http", side_effect=self.http_responses()), \
                      patch.object(light, "gh", side_effect=fake_gh), \
@@ -298,7 +307,7 @@ class PlannerTests(unittest.TestCase):
                 target = Path("bucket/hermes-desktop-light-canary.json")
                 original = {"version": "0.0.0-alpha.dev.1-r1"}
                 target.write_text(json.dumps(original), encoding="utf-8")
-                with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "schedule", "BUILD_REVISION": "1", "REVISION_EXPLICIT": "false"}, clear=False), \
+                with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "schedule"}, clear=False), \
                      patch.object(light, "_desktop_feed", return_value=self.fixture.feed), \
                      patch.object(light, "_desktop_provenance", return_value=self.fixture.provenance), \
                      patch.object(light, "supports_light", return_value=False), \
@@ -311,7 +320,7 @@ class PlannerTests(unittest.TestCase):
                 os.chdir(previous)
 
     def test_same_published_desktop_build_is_idempotent(self):
-        supports = self.run_plan(pointer=self.pointer(), current="v0.21.6+canary.20261009T070410Z-r1")
+        supports = self.run_plan(pointer=self.pointer(), current="v0.21.6+canary.20261009T070410Z")
         self.result.assert_called_once_with(
             build="false",
             app="hermes-desktop-light-canary",
@@ -375,20 +384,26 @@ class PlannerTests(unittest.TestCase):
             self.assertEqual(light.main(["plan", "--channel", "canary"]), 0)
         self.assertEqual(self.result.call_args.kwargs["status"], "unsupported")
 
-    def test_pull_request_reports_a_pending_revision_instead_of_failing(self):
-        self.run_plan(pointer=self.pointer(), revision="2", explicit="false", event="pull_request")
-        self.assertEqual(self.result.call_args.kwargs["build"], "false")
-        self.assertEqual(self.result.call_args.kwargs["status"], "revision-required")
-
-    def test_revision_two_requires_explicit_dispatch_for_same_release(self):
-        self.run_plan(pointer=self.pointer(), revision="2", explicit="false")
-        self.result.assert_called_once_with(
-            build="false",
-            app="hermes-desktop-light-canary",
-            channel="desktop-release",
-            upstream_channel="canary",
-            status="revision-required",
+    def test_revisioned_pointer_migrates_to_current_version(self):
+        supports = self.run_plan(
+            pointer=self.pointer(version="v0.21.6+canary.20261009T070410Z-r1"),
+            current="v0.21.6+canary.20261009T070410Z-r1",
         )
+        self.assertEqual(self.result.call_args.kwargs["build"], "true")
+        self.assertEqual(
+            self.result.call_args.kwargs["version"],
+            "v0.21.6+canary.20261009T070410Z",
+        )
+        supports.assert_called_once_with(self.fixture.provenance["desktopCommit"])
+
+    def test_changed_conditions_on_published_version_do_not_republish(self):
+        self.run_plan(pointer=self.pointer(fingerprint="e" * 64), event="schedule")
+        self.assertEqual(self.result.call_args.kwargs["build"], "false")
+        self.assertEqual(self.result.call_args.kwargs["status"], "already-published")
+
+    def test_changed_conditions_on_published_version_fail_dispatch(self):
+        with self.assertRaisesRegex(ValueError, "already published"):
+            self.run_plan(pointer=self.pointer(fingerprint="e" * 64), event="workflow_dispatch")
 
 
 class MappingTests(unittest.TestCase):
@@ -407,7 +422,7 @@ class MappingTests(unittest.TestCase):
             "v0.23.3+canary.20261120T064609Z",
         )
         self.assertGreater(
-            light.distribution_version_key(light.package_version(light._version_tag(tag), "1")),
+            light.distribution_version_key(light.package_version(light._version_tag(tag))),
             light.distribution_version_key("v0.23.3+canary.20261120T064609Z-r1"),
         )
 
@@ -563,8 +578,8 @@ class StableChannelTests(unittest.TestCase):
         self.assertEqual(provenance["desktopCommit"], self.commit)
         self.assertEqual(provenance["desktopArtifactSha256"], "c" * 64)
         self.assertEqual(
-            light.package_version(provenance["desktopTag"], "1"),
-            "rc.3-v0.22.0-r1",
+            light.package_version(provenance["desktopTag"]),
+            "v0.22.0-rc.3",
         )
 
     def test_stable_plan_targets_stable_channel_and_version(self):
@@ -575,7 +590,7 @@ class StableChannelTests(unittest.TestCase):
             try:
                 with patch.dict(
                     os.environ,
-                    {"GITHUB_EVENT_NAME": "schedule", "BUILD_REVISION": "1", "REVISION_EXPLICIT": "false"},
+                    {"GITHUB_EVENT_NAME": "schedule"},
                     clear=False,
                 ), patch.object(light, "_http", side_effect=self.responses()), \
                      patch.object(light, "api", side_effect=self.fake_api()), \
@@ -588,8 +603,8 @@ class StableChannelTests(unittest.TestCase):
         values = result.call_args.kwargs
         self.assertEqual(values["build"], "true")
         self.assertEqual(values["upstream_channel"], "stable")
-        self.assertEqual(values["version"], "rc.3-v0.22.0-r1")
-        self.assertEqual(values["release_tag"], "hermes-desktop-light/rc.3-v0.22.0-r1")
+        self.assertEqual(values["version"], "v0.22.0-rc.3")
+        self.assertEqual(values["release_tag"], "hermes-desktop-light/v0.22.0-rc.3")
         self.assertEqual(values["upstream_tag"], STABLE_BUILD_TAG)
         self.assertEqual(values["upstream_release_tag"], STABLE_RELEASE_TAG)
         self.assertEqual(values["upstream_source_tag"], STABLE_RELEASE_TAG)

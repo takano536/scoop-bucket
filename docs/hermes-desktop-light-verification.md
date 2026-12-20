@@ -22,14 +22,18 @@
 - upstream canary claim/build tagはcanonicalな
   `canary.<YYYYMMDD>T<HHMMSS>Z-v<X.Y.Z>`であり、移行期間は旧形式
   `v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`も解決対象とする。`hermes-desktop-light.py`が
-  canonical tagを旧形式のversion identityへ正規化してから、`scripts/distribution.py`の
-  helperへ渡すため、versionはそのidentityにこのbucketの改訂番号を付けた
-  `<normalized-tag>-rN`となる。canaryは`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z-rN`（例
-  `v0.22.5+canary.20261023T070057Z-r1`）、stableは`rc.<N>-v<X.Y.Z>-rN`（例
-  `rc.3-v0.22.0-r1`）。旧product version形式（`2026.6864.2132.0-r1`、
-  `26.1009.7.410-alpha.dev.1-r1`、`0.0.0-alpha.dev.1-r1`）はすべて新形式より小さく、
-  通常のScoop updateで上がる。same published Desktop build/conditionsはidempotent、r2+は
-  manual fix専用。canaryとstableは別のパッケージで互いの大小は順序の根拠にしない。
+  canonical tagを`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z` identityへ正規化してから、
+  `scripts/distribution.py`のhelperへ渡す。Scoop versionはcanaryがそのidentity
+  `v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`（例
+  `v0.22.5+canary.20261023T070057Z`）、stableが公式build tag
+  （`rc.<N>-v<X.Y.Z>`）のSemVerと試行番号を並べ替えた`v<X.Y.Z>-rc.<N>`（例
+  `v0.22.0-rc.3`）で、bucket独自の改訂番号は付けない。旧bucket改訂番号付き形式
+  （`...-r<N>`）と旧product version形式（`2026.6864.2132.0-r1`、
+  `26.1009.7.410-alpha.dev.1-r1`、`0.0.0-alpha.dev.1-r1`）は既存Release/pointerの解決と
+  移行比較のためだけに許容し、いずれも新形式より小さいため通常のScoop updateで上がる。
+  same published Desktop build/conditionsはidempotent、build conditionsが変わっても
+  同じ上流版では再配布しない。canaryとstableは別のパッケージで互いの大小は順序の
+  根拠にしない。
 
 ## Channel split: stable + canary
 
@@ -88,7 +92,7 @@ python3 -m unittest discover -s tests -p 'test_distribution.py' -v
 ## Hermes Desktop Light workflow
 
 [`hermes-desktop-light.yml`](../.github/workflows/hermes-desktop-light.yml)は、UTCの4時間ごとの
-schedule、`workflow_dispatch`（`revision`入力）、および関連ファイルを変更したPull Request
+schedule、`workflow_dispatch`（`channel`入力）、および関連ファイルを変更したPull Request
 で起動する。`plan`はUbuntuで公式Windows stable feed（既定）または明示指定されたcanary
 feedとR2 handoff/tag metadataを検証し、new Desktop releaseならexact upstream commitを
 outputする。追従channelはplan outputとしてbuild/publishへ渡し、manifestのcheckver regexは
@@ -109,8 +113,9 @@ Release作成/更新のrequest bodyは`gh api --input -`へJSONとして渡す�
 1行の`::error::`へ出し、request bodyは出力しない。
 
 同一Desktop buildと同一conditions fingerprintを再実行するとidempotent no-opになる。
-同一buildのr2以降は明示dispatchでのみ許可し、API failure/unknown provenanceはunsupported
-skipと混同しないnon-zero failureである。
+build conditionsが変わった場合は同じScoop versionを再配布できないため、schedule/PRでは
+`already-published`でskipし、明示dispatchでは新しい上流版が必要な旨をエラーにする。
+API failure/unknown provenanceはunsupported skipと混同しないnon-zero failureである。
 
 ### Acceptance timeout and failure evidence
 
@@ -507,8 +512,10 @@ executable, or a missing source/build path, remains fail-closed.
 ## Desktop-release publication and open verification
 
 The publisher creates a prerelease tag `<app>/<version>`; for canary, `hermes-desktop-light.py`
-normalizes the canonical claim tag to the legacy version identity before the revision suffix is
-added. It never mutates an existing Release asset, and writes the official feed URL, product
+normalizes the canonical claim tag to the version identity without a bucket revision suffix.
+Stable reorders the official `rc.<N>-v<X.Y.Z>` build tag into `v<X.Y.Z>-rc.<N>` so Scoop
+compares SemVer before the attempt number. It never mutates an existing Release asset, and
+writes the official feed URL, product
 version, canary tag, exact
 upstream commit, Desktop package digest, bucket build commit, Light digest, license digest, and
 conditions fingerprint into Release body/provenance. Before writeback it re-reads the official

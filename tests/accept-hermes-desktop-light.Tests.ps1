@@ -52,7 +52,7 @@ Describe 'Hermes Desktop Light updater channel expectations' {
             preview = $false
         }
 
-        Get-HermesAcceptanceDevelopmentMode -Receipt $receipt -PackageVersion 'v0.21.6+canary.20261009T070410Z-r1' | Should -BeFalse
+        Get-HermesAcceptanceDevelopmentMode -Receipt $receipt -PackageVersion 'v0.21.6+canary.20261009T070410Z' | Should -BeFalse
     }
     It 'maps an official stable Desktop release to external non-preview acceptance' {
         $receipt = [pscustomobject]@{
@@ -62,7 +62,7 @@ Describe 'Hermes Desktop Light updater channel expectations' {
             preview = $false
         }
 
-        Get-HermesAcceptanceDevelopmentMode -Receipt $receipt -PackageVersion 'rc.3-v0.22.0-r1' | Should -BeFalse
+        Get-HermesAcceptanceDevelopmentMode -Receipt $receipt -PackageVersion 'v0.22.0-rc.3' | Should -BeFalse
     }
     It 'rejects a Desktop receipt whose upstream channel is not official' {
         $receipt = [pscustomobject]@{

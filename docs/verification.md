@@ -105,8 +105,8 @@ build・smoke・公開条件は、該当アプリの契約に従う。
 リポジトリのmain上のworkflow完了を起点にした検証も、元runの条件を確認して実行する。
 Windowsの`powershell`と`pwsh`のmatrixで、Scoop標準テストと、このbucketが定める
 共通回帰テストをread-onlyで実行する。`tests/distribution-versions.ps1`は、該当する
-bucket-built manifestが配布改訂を使う場合だけ、その版の比較順を確認する。通常の
-上流配布物manifestに`rN`を要求するものではない。
+bucket-built manifestが独自のversion比較順を持つ場合だけ、その版の比較順を確認する。通常の
+上流配布物manifestに独自の改訂番号を要求するものではない。
 
 ### Autoupdate validation ([../.github/workflows/autoupdate.yml](../.github/workflows/autoupdate.yml))
 
@@ -156,7 +156,7 @@ bucket-built distributionのbuild、smoke、受入条件、公開ゲート、成
 | 項目 | workflow | 条件・内容 |
 | --- | --- | --- |
 | Scoopのmanifestテスト | CI | WindowsのPowerShell / pwsh matrixでPesterを実行する。 |
-| bucket-built distributionの改訂順 | CI | 該当アプリの契約が定める版形式だけを`Compare-Version`で確認する。 |
+| bucket-built distributionの更新順 | CI | 該当アプリの契約が定める版形式だけを`Compare-Version`で確認する。 |
 | autoupdate回帰 | Autoupdate validation | 一時fixtureでPowerShellの回帰ケースを実行する。 |
 | live autoupdate | Autoupdate validation | 実URLを取得し、hashと`extract_dir`を確認する。 |
 | 全manifestの実install | Bucket install | Windows runnerで`bucket/`の各アプリを`scoop install`し、失敗したmanifestを報告する。 |

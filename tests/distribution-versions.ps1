@@ -19,9 +19,10 @@ try {
     }
 
     # Ascending pairs verified against the pinned Scoop implementation. They cover
-    # the legacy CalendarVer -> official-tag migration and same-channel
-    # official-tag ordering (revision bumps, later builds, rc numbers). Canary and
-    # stable tags are separate packages and are never compared with each other.
+    # the legacy CalendarVer -> official-tag migration, revisioned official-tag
+    # versions -> revision-free versions, and same-channel ordering (SemVer first
+    # for stable, build stamp for canary, rc attempt numbers). Canary and stable
+    # packages are separate and are never compared with each other.
     $ascending = @(
         @('0.0.0-alpha.dev.1-r1', 'v0.22.5+canary.20261023T070057Z-r1'),
         @('26.1023.7.57-alpha.dev.1-r1', 'v0.22.5+canary.20261023T070057Z-r1'),
@@ -29,9 +30,14 @@ try {
         @('rc.3-v0.22.0-r1', 'rc.3-v0.22.0-r2'),
         @('rc.3-v0.22.0-r9', 'rc.3-v0.22.0-r10'),
         @('rc.3-v0.22.0-r2', 'rc.4-v0.22.1-r1'),
-        @('v0.22.5+canary.20261023T070057Z-r1', 'v0.22.5+canary.20261024T065630Z-r1'),
-        @('v0.22.5+canary.20261023T070057Z-r9', 'v0.22.5+canary.20261023T070057Z-r10'),
-        @('v0.22.4+canary.20261022T070155Z-r1', 'v0.22.5+canary.20261023T070057Z-r1')
+        @('rc.5-v1.0.4-r1', 'v1.0.7-rc.1'),
+        @('rc.3-v0.22.0-r1', 'v0.22.0-rc.3'),
+        @('v1.0.4-rc.5', 'v1.0.7-rc.1'),
+        @('v0.22.0-rc.3', 'v0.22.0-rc.4'),
+        @('v0.22.0-rc.3', 'v0.22.1-rc.1'),
+        @('v0.22.5+canary.20261023T070057Z-r1', 'v0.22.5+canary.20261024T065630Z'),
+        @('v0.22.5+canary.20261023T070057Z', 'v0.22.5+canary.20261024T065630Z'),
+        @('v0.22.4+canary.20261022T070155Z', 'v0.22.5+canary.20261023T070057Z')
     )
     foreach ($pair in $ascending) {
         if ((Compare-Version $pair[0] $pair[1]) -ne 1) { throw "Upgrade ordering failed: $($pair[0]) -> $($pair[1])" }
@@ -44,9 +50,10 @@ try {
         'rc.3-v0.22.0-r1',
         'rc.3-v0.22.0-r2',
         'rc.4-v0.22.1-r1',
-        'v0.22.5+canary.20261023T070057Z-r1',
-        'v0.22.5+canary.20261023T070057Z-r10',
-        'v0.22.5+canary.20261024T065630Z-r1'
+        'v1.0.7-rc.1',
+        'v0.22.0-rc.3',
+        'v0.22.5+canary.20261023T070057Z',
+        'v0.22.5+canary.20261024T065630Z'
     )) {
         if ((Compare-Version $version $version) -ne 0) { throw "Equality ordering failed: $version" }
     }

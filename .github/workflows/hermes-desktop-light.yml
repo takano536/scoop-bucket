@@ -18,11 +18,6 @@ on:
           - canary
         default: both
         required: true
-      revision:
-        description: 'Distribution revision (r1 for a new Desktop release; r2+ only for an approved same-release fix)'
-        type: string
-        default: '1'
-        required: true
   pull_request:
     paths:
       - '.github/workflows/hermes-desktop-light.yml'
@@ -44,11 +39,9 @@ jobs:
     uses: ./.github/workflows/hermes-desktop-light-release.yml
     with:
       channel: stable
-      revision: ${{ github.event_name == 'workflow_dispatch' && inputs.revision || '1' }}
 
   canary:
     if: github.event_name != 'workflow_dispatch' || inputs.channel != 'stable'
     uses: ./.github/workflows/hermes-desktop-light-release.yml
     with:
       channel: canary
-      revision: ${{ github.event_name == 'workflow_dispatch' && inputs.revision || '1' }}

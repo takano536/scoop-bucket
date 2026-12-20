@@ -1,4 +1,4 @@
-"""Application-scoped Desktop release identity and numeric revision ordering."""
+"""Application-scoped Desktop Light version identity and ordering."""
 import sys
 from pathlib import Path
 import unittest
@@ -9,21 +9,97 @@ import distribution
 
 
 class DistributionTests(unittest.TestCase):
-    def test_scoped_tags_and_revision_order(self):
-        version = "v0.21.6+canary.20261009T070410Z-r1"
-        self.assertEqual(distribution.release_tag("hermes-desktop-light", version), f"hermes-desktop-light/{version}")
-        self.assertNotEqual(distribution.release_tag("other-app", version), distribution.release_tag("hermes-desktop-light", version))
-        self.assertLess(distribution.version_key("v0.21.6+canary.20261009T070410Z-r1"), distribution.version_key("v0.21.6+canary.20261009T070410Z-r2"))
-        self.assertLess(distribution.version_key("v0.21.6+canary.20261009T070410Z-r2"), distribution.version_key("v0.21.6+canary.20261010T070410Z-r1"))
-        self.assertLess(distribution.version_key("v0.21.5+canary.20261009T070410Z-r1"), distribution.version_key("v0.21.6+canary.20261009T070410Z-r1"))
-        self.assertEqual(distribution.package_version("v0.21.6+canary.20261009T070410Z", "2"), "v0.21.6+canary.20261009T070410Z-r2")
+    def test_current_channel_versions_carry_no_bucket_revision(self):
+        canary = "v0.21.6+canary.20261009T070410Z"
+        self.assertEqual(distribution.package_version(canary), canary)
+        self.assertEqual(
+            distribution.release_tag("hermes-desktop-light", canary),
+            f"hermes-desktop-light/{canary}",
+        )
+        self.assertNotEqual(
+            distribution.release_tag("other-app", canary),
+            distribution.release_tag("hermes-desktop-light", canary),
+        )
+        self.assertEqual(
+            distribution.artifact_name("hermes-desktop-light", canary),
+            f"hermes-desktop-light-{canary}-windows-x64.zip",
+        )
+
+    def test_stable_version_orders_semantic_version_before_attempt_number(self):
+        stable = distribution.package_version("rc.3-v0.22.0")
+        self.assertEqual(stable, "v0.22.0-rc.3")
+        self.assertEqual(
+            distribution.release_tag("hermes-desktop-light", stable),
+            f"hermes-desktop-light/{stable}",
+        )
+        self.assertEqual(
+            distribution.artifact_name("hermes-desktop-light", stable),
+            f"hermes-desktop-light-{stable}-windows-x64.zip",
+        )
+        # Regression: upstream's rc.5-v1.0.4 attempt ref sorted above rc.1-v1.0.7
+        # under Scoop's Compare-Version.  The package version puts SemVer first.
+        self.assertLess(
+            distribution.distribution_version_key("v1.0.4-rc.5"),
+            distribution.distribution_version_key("v1.0.7-rc.1"),
+        )
+        self.assertLess(
+            distribution.distribution_version_key("v0.22.0-rc.3"),
+            distribution.distribution_version_key("v0.22.0-rc.4"),
+        )
+        self.assertLess(
+            distribution.distribution_version_key("v0.22.0-rc.3"),
+            distribution.distribution_version_key("v0.22.1-rc.1"),
+        )
+
+    def test_canary_versions_order_by_semver_then_build_stamp(self):
+        self.assertLess(
+            distribution.distribution_version_key("v0.22.4+canary.20261022T070155Z"),
+            distribution.distribution_version_key("v0.22.5+canary.20261023T070057Z"),
+        )
+        self.assertLess(
+            distribution.distribution_version_key("v0.22.5+canary.20261023T070057Z"),
+            distribution.distribution_version_key("v0.22.5+canary.20261024T065630Z"),
+        )
+        self.assertLess(
+            distribution.distribution_version_key("v0.22.5+canary.20261023T070057Z"),
+            distribution.distribution_version_key("v1.0.0+canary.20261210T065530Z"),
+        )
+
+    def test_revisioned_official_versions_remain_parseable_and_sort_below_current(self):
+        for old, new in (
+            ("rc.3-v0.22.0-r1", "v0.22.0-rc.3"),
+            ("rc.5-v1.0.4-r1", "v1.0.7-rc.1"),
+            ("v0.21.6+canary.20261009T070410Z-r1", "v0.21.6+canary.20261009T070410Z"),
+            ("2026.6864.2132.0-r1", "v0.22.0-rc.3"),
+            ("0.0.0-alpha.dev.1-r1", "v0.21.6+canary.20261009T070410Z"),
+            ("26.1023.7.57-alpha.dev.1-r1", "v0.21.6+canary.20261009T070410Z"),
+        ):
+            with self.subTest(old=old, new=new):
+                self.assertLess(
+                    distribution.distribution_version_key(old),
+                    distribution.distribution_version_key(new),
+                )
+        # Published revisioned official-tag versions keep their existing tags.
+        self.assertEqual(
+            distribution.release_tag("hermes-desktop-light", "rc.3-v0.22.0-r1"),
+            "hermes-desktop-light/rc.3-v0.22.0-r1",
+        )
+        self.assertEqual(
+            distribution.release_tag("hermes-desktop-light", "v0.21.6+canary.20261009T070410Z-r1"),
+            "hermes-desktop-light/v0.21.6+canary.20261009T070410Z-r1",
+        )
+        # Product-version Releases keep their historical /v<version> tag.
+        self.assertEqual(
+            distribution.release_tag("hermes-desktop-light", "0.0.0-alpha.dev.1-r1"),
+            "hermes-desktop-light/v0.0.0-alpha.dev.1-r1",
+        )
 
     def test_old_published_version_upgrades_to_desktop_release_format(self):
         old = "0.0.0-alpha.dev.1-r1"
-        new = "v0.22.5+canary.20261023T070057Z-r1"
+        new = "v0.22.5+canary.20261023T070057Z"
         self.assertLess(distribution.distribution_version_key(old), distribution.distribution_version_key(new))
         self.assertLess(distribution.distribution_version_key("26.1023.7.57-alpha.dev.1-r1"), distribution.distribution_version_key(new))
-        self.assertLess(distribution.distribution_version_key("2026.6864.2132.0-r1"), distribution.distribution_version_key("rc.3-v0.22.0-r1"))
+        self.assertLess(distribution.distribution_version_key("2026.6864.2132.0-r1"), distribution.distribution_version_key("v0.22.0-rc.3"))
 
     def test_stable_product_order_is_after_unofficial_alpha_build(self):
         # Already published versions keep their historical ordering so the
@@ -34,58 +110,20 @@ class DistributionTests(unittest.TestCase):
         self.assertLess(distribution.distribution_version_key(light), distribution.distribution_version_key(stable))
         self.assertLess(distribution.distribution_version_key(stable), distribution.distribution_version_key(future))
 
-    def test_stable_channel_uses_the_official_build_tag(self):
-        version = distribution.package_version("rc.3-v0.22.0", 1)
-        self.assertEqual(version, "rc.3-v0.22.0-r1")
-        self.assertNotIn("alpha.dev", version)
-        self.assertEqual(
-            distribution.release_tag("hermes-desktop-light", version),
-            f"hermes-desktop-light/{version}",
-        )
-        self.assertEqual(
-            distribution.artifact_name("hermes-desktop-light", version),
-            f"hermes-desktop-light-{version}-windows-x64.zip",
-        )
-        self.assertEqual(distribution.package_version("v0.22.5+canary.20261023T070057Z", 2), "v0.22.5+canary.20261023T070057Z-r2")
-        # Same stable channel: rc number first, then the bucket revision.
-        self.assertLess(
-            distribution.distribution_version_key("rc.3-v0.22.0-r1"),
-            distribution.distribution_version_key("rc.3-v0.22.0-r2"),
-        )
-        self.assertLess(
-            distribution.distribution_version_key("rc.3-v0.22.0-r9"),
-            distribution.distribution_version_key("rc.3-v0.22.0-r10"),
-        )
-        self.assertLess(
-            distribution.distribution_version_key("rc.3-v0.22.0-r2"),
-            distribution.distribution_version_key("rc.4-v0.22.1-r1"),
-        )
-        # Same canary channel: build stamp first, then the bucket revision.
-        self.assertLess(
-            distribution.distribution_version_key("v0.22.5+canary.20261023T070057Z-r1"),
-            distribution.distribution_version_key("v0.22.5+canary.20261024T065630Z-r1"),
-        )
-        self.assertLess(
-            distribution.distribution_version_key("v0.22.5+canary.20261023T070057Z-r9"),
-            distribution.distribution_version_key("v0.22.5+canary.20261023T070057Z-r10"),
-        )
-        self.assertLess(
-            distribution.distribution_version_key("v0.22.4+canary.20261022T070155Z-r1"),
-            distribution.distribution_version_key("v0.22.5+canary.20261023T070057Z-r1"),
-        )
-        self.assertLess(
-            distribution.distribution_version_key("2026.6864.2132.0-r1"),
-            distribution.distribution_version_key("rc.3-v0.22.0-r1"),
-        )
-
     def test_unknown_channel_or_stable_identity_fails_closed(self):
-        # A Light version is exactly one official Desktop build tag plus this
-        # bucket's revision; a bare product version or unknown tag never
+        # A Light package version is exactly one official Desktop build identity
+        # without a bucket revision; a bare product version or upstream tag never
         # becomes a publishable identity.
         for tag in ("2026.6864.2132.0", "rc.0-v0.22.0", "v0.22.5", "canary.20261023T070057Z"):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
-                distribution.package_version(tag, 1)
-        for version in ("rc.3-v0.22.0", "v0.22.5+canary.20261023T070057Z", "0.0.0-alpha.dev.1-r0", "v0.22.5+canary.20261023T070057Z-r1-extra"):
+                distribution.package_version(tag)
+        for version in (
+            "rc.3-v0.22.0",
+            "v0.22.5",
+            "v0.22.5+canary.20261023T070057Z-r0",
+            "v0.22.5-rc.0",
+            "0.0.0-alpha.dev.1-r0",
+        ):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 distribution.light_package_version(version)
 
@@ -93,21 +131,19 @@ class DistributionTests(unittest.TestCase):
         for version in (
             "v0.22.5",
             "rc.3-v0.22.0",
-            "v0.22.5+canary.20261023T070057Z",
+            "v0.22.0-rc.0",
+            "v0.22.0-rc.01",
             "v0.22.5+canary.20261023T070057Z-r0",
-            "rc.0-v0.22.0-r1",
             "v0.22.5+canary.20261023T070057Z-r01",
             "rc.3-v0.22.0-r01",
-            "../v0.22.5+canary.20261023T070057Z-r1",
+            "v0.22.5+canary.20261023T070057Z-r1-extra",
+            "../v0.22.5+canary.20261023T070057Z",
         ):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 distribution.light_version_key(version)
         for app in ("../escape", "app/name", "UPPER"):
             with self.assertRaises(ValueError):
-                distribution.release_tag(app, "v0.22.5+canary.20261023T070057Z-r1")
-        for revision in ("0", "01", "-1", "x"):
-            with self.assertRaises(ValueError):
-                distribution.package_version("v0.22.5+canary.20261023T070057Z", revision)
+                distribution.release_tag(app, "v0.22.5+canary.20261023T070057Z")
 
 
 if __name__ == "__main__":

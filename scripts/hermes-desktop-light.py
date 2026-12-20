@@ -20,7 +20,6 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from distribution import (  # noqa: E402
-    REVISION,
     SEMVER,
     artifact_name,
     desktop_version_key,
@@ -193,12 +192,13 @@ def manifest(
     tag = release_tag(APP, version)
     pointer = f"https://raw.githubusercontent.com/{_repository(repository)}/main/{pointer_path(app).as_posix()}"
     label = shortcut_label(channel)
-    # The Release tag and the Scoop version are the official Desktop build tag
-    # plus this bucket's revision, so checkver only matches the tracked channel.
+    # The Release tag and the Scoop version carry the channel's official build
+    # identity without a bucket revision, so checkver only matches the tracked
+    # channel.
     version_pattern = (
-        rf"v{SEMVER}\+canary\.\d{{8}}T\d{{6}}Z-r{REVISION}"
+        rf"v{SEMVER}\+canary\.\d{{8}}T\d{{6}}Z"
         if channel.name == "canary"
-        else rf"rc\.[1-9]\d*-v{SEMVER}-r{REVISION}"
+        else rf"v{SEMVER}-rc\.[1-9]\d*"
     )
     return {
         "version": version,
@@ -796,12 +796,6 @@ def _read_json(path: Path):
         raise ValueError(f"Unreadable JSON metadata: {path}") from exc
 
 
-def _revision(value) -> int:
-    if not re.fullmatch(r"[1-9]\d*", str(value)):
-        raise ValueError("Distribution revision must be a positive integer without leading zeroes")
-    return int(value)
-
-
 def output(**values) -> None:
     for key, value in values.items():
         print(f"{key}={value}")
@@ -829,9 +823,7 @@ def _plan_desktop(channel: Channel = CHANNELS[DEFAULT_CHANNEL]) -> None:
     feed = _desktop_feed(channel)
     provenance = _desktop_provenance(feed, channel)
     desktop_version = provenance["desktopVersion"]
-    requested_revision = _revision(os.environ.get("BUILD_REVISION", "1"))
-    explicit = os.environ.get("REVISION_EXPLICIT") == "true"
-    version = package_version(_version_tag(provenance["desktopTag"]), requested_revision)
+    version = package_version(_version_tag(provenance["desktopTag"]))
     app = app_for(channel)
     current = _current_version(app)
     candidate_key = distribution_version_key(version)
@@ -847,28 +839,26 @@ def _plan_desktop(channel: Channel = CHANNELS[DEFAULT_CHANNEL]) -> None:
         provenance["desktopSourceTag"],
         desktop_version=desktop_version,
     )
+    pointer_version = (
+        pointer.get("version")
+        if isinstance(pointer, dict) and isinstance(pointer.get("version"), str)
+        else ""
+    )
     if same_release:
-        previous_revision = _revision(pointer.get("version", "").rsplit("-r", 1)[-1]) if isinstance(pointer.get("version"), str) else 0
-        if pointer.get("conditionsFingerprint") == fingerprint and requested_revision <= previous_revision:
-            print("The same published Desktop build and build conditions are already current")
-            output(build="false", app=app, channel="desktop-release", upstream_channel=channel.name, status="idempotent")
+        if pointer_version == version:
+            if pointer.get("conditionsFingerprint") == fingerprint:
+                print("The same published Desktop build and build conditions are already current")
+                output(build="false", app=app, channel="desktop-release", upstream_channel=channel.name, status="idempotent")
+                return
+            if event in ("schedule", "pull_request"):
+                print("Desktop-release build conditions changed; a new upstream Desktop release is required to publish again")
+                output(build="false", app=app, channel="desktop-release", upstream_channel=channel.name, status="already-published")
+                return
+            raise ValueError("The same Desktop release is already published; a new upstream Desktop release is required")
+        if pointer_version and distribution_version_key(pointer_version) >= candidate_key:
+            print(f"Published version {pointer_version} is newer than observed Desktop release {version}; no build")
+            output(build="false", app=app, channel="desktop-release", upstream_channel=channel.name, status="already-current")
             return
-        if requested_revision > previous_revision and not explicit:
-            if event in ("schedule", "pull_request"):
-                print("Same Desktop release requires explicit workflow_dispatch for a revision bump")
-                output(build="false", app=app, channel="desktop-release", upstream_channel=channel.name, status="revision-required")
-                return
-            raise ValueError("A same-Desktop-release rebuild requires workflow_dispatch with a higher revision")
-        if requested_revision <= previous_revision:
-            if event in ("schedule", "pull_request"):
-                print("Desktop-release build conditions changed; scheduled run waits for an explicit revision")
-                output(build="false", app=app, channel="desktop-release", upstream_channel=channel.name, status="revision-required")
-                return
-            raise ValueError("A same-Desktop-release rebuild requires workflow_dispatch with a higher revision")
-    elif requested_revision != 1:
-        raise ValueError("A new Desktop release must start at distribution revision r1")
-    elif not explicit and requested_revision != 1:
-        raise ValueError("Distribution revisions above r1 require workflow_dispatch")
 
     if not supports_light(provenance["desktopCommit"]):
         reason = f"unsupported-source:{provenance['desktopTag']}:{provenance['desktopCommit']}"
@@ -1078,7 +1068,7 @@ def _publish_desktop(channel: Channel = CHANNELS[DEFAULT_CHANNEL]) -> None:
     repository = _repository(os.environ["GITHUB_REPOSITORY"])
     expected_conditions = os.environ["CONDITIONS_FINGERPRINT"]
     license_digest = _digest(os.environ["LICENSE_SHA256"])
-    if package_version(_version_tag(upstream_tag), _revision(version.rsplit("-r", 1)[-1])) != version:
+    if package_version(_version_tag(upstream_tag)) != version:
         raise ValueError("Desktop release package version is malformed")
 
     # Re-read the mutable feed and immutable handoff immediately before any
