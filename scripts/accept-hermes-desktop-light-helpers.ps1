@@ -1,3 +1,30 @@
+function Get-AvailableLoopbackPort {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][int]$Minimum,
+        [Parameter(Mandatory = $true)][int]$Maximum
+    )
+
+    if ($Minimum -ge $Maximum) {
+        throw "Invalid loopback port range: $Minimum-$Maximum"
+    }
+    for ($attempt = 0; $attempt -lt 100; $attempt++) {
+        $candidate = Get-Random -Minimum $Minimum -Maximum $Maximum
+        $listener = $null
+        try {
+            $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $candidate)
+            $listener.Start()
+            return $candidate
+        } catch {
+            # Windows may reserve the port (for example in a Hyper-V excluded
+            # range); Chromium then cannot open its CDP listener on it.
+        } finally {
+            if ($listener) { $listener.Stop() }
+        }
+    }
+    throw "No available loopback port in $Minimum-$($Maximum - 1)"
+}
+
 function Stop-ProcessTree {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][int]$ProcessId)

@@ -23,6 +23,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'accept-hermes-desktop-light-helpers.ps1')
 $BucketRoot = (Resolve-Path -LiteralPath $BucketRoot).Path
 $UpstreamDirectory = (Resolve-Path -LiteralPath $UpstreamDirectory).Path
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
@@ -288,8 +289,9 @@ try {
     $secret = [Convert]::ToBase64String($secretBytes)
     Write-Output "::add-mask::$secret"
     $wrongSecret = "$secret-wrong"
-    $gatewayPort = Get-Random -Minimum 22000 -Maximum 32000
-    $cdpPort = Get-Random -Minimum 43000 -Maximum 50000
+    $gatewayPort = Get-AvailableLoopbackPort -Minimum 22000 -Maximum 32000
+    # Keep the CDP port below Windows' default dynamic allocation range (49152+).
+    $cdpPort = Get-AvailableLoopbackPort -Minimum 43000 -Maximum 49152
     $python = (Get-Command python -ErrorAction Stop).Source
     $env:HERMES_DASHBOARD_SESSION_TOKEN = $secret
     $env:HERMES_DESKTOP = '1'
