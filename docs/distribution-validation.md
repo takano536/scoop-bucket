@@ -2,7 +2,7 @@
 
 この文書は、このbucket自身がビルドして配布するアプリに共通する検証記録の形式と
 確認範囲を定める。通常の上流バイナリ参照manifestには、bucket-built distribution
-向けの公開・改訂・成果物ゲートを適用しない。実行結果、上流commit、artifact、未確認
+向けの公開・成果物ゲートを適用しない。実行結果、上流commit、artifact、未確認
 事項はアプリ固有の契約文書に記録し、この文書ではアプリのversion形式やstable/
 admission条件を決めない。
 
@@ -13,21 +13,24 @@ bucket-built distributionを変更する場合、アプリ固有の契約に従�
 | 検証 | 記録する内容 |
 | --- | --- |
 | Python・静的回帰テスト | 実行したコマンド、件数、結果、対象アプリ固有の契約テスト |
-| manifest・version | `<app>.json`のURL、SHA256、version、改訂順、downgrade拒否 |
+| manifest・version | `<app>.json`のURL、SHA256、version、更新順、downgrade拒否 |
 | Windows build・受入 | 実行したworkflow/run、上流commit、起動・更新・runtime結果 |
 | 公開安全性 | read-only検証、Draft/Releaseのimmutable扱い、公開URLの再検証 |
 | README・main書き戻し | 書き戻しを行った場合のcommitとreadback、行わない場合の理由 |
 
 Hermes Desktop Light resolves upstream canary claim/build tags in either the canonical
 `canary.<YYYYMMDD>T<HHMMSS>Z-v<X.Y.Z>` or legacy
-`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z` form. Before deriving
-`<normalized-tag>-r<N>`, `hermes-desktop-light.py` normalizes the canonical form to the
-legacy version identity; the `scripts/distribution.py` helper receives that identity.
-Scoop canary versions therefore remain `v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z-r<N>`, while
-stable remains `rc.<N>-v<X.Y.Z>-r<N>`; the legacy product-version forms (`<desktop-version>-r<N>`,
+`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z` form. Before deriving the Scoop version,
+`hermes-desktop-light.py` normalizes the canonical form to the legacy version identity;
+the `scripts/distribution.py` helper receives that identity. Scoop versions carry no
+bucket revision suffix: canary stays
+`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`, while stable reorders the official
+`rc.<N>-v<X.Y.Z>` build tag into `v<X.Y.Z>-rc.<N>` so Scoop's Compare-Version compares
+SemVer before the attempt number. Revisioned official-tag versions (`<official-tag>-r<N>`)
+and the legacy product-version forms (`<desktop-version>-r<N>`,
 `<desktop-version>-alpha.dev.1-r<N>`, `0.0.0-alpha.dev.1-r1`) remain recognized only so
-normal Scoop update ordering can move to the new format. Other applications keep their own
-version parser and comparison tests.
+existing Releases/pointers resolve and normal Scoop update ordering can move to the new
+format. Other applications keep their own version parser and comparison tests.
 
 ## 成果物と上流commitの対応
 

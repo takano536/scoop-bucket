@@ -16,13 +16,13 @@ $channel = $env:UPSTREAM_CHANNEL
 if ($channel -cnotin @('canary', 'stable')) {
     throw 'Desktop release channel is not an official Desktop channel'
 }
-# The Scoop version is the official Desktop build tag plus the bucket revision.
+# The Scoop version is derived from the official Desktop build tag without a bucket revision.
 if ($channel -ceq 'canary' -and
-    $env:PACKAGE_VERSION -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+\+canary\.[0-9]{8}T[0-9]{6}Z-r[1-9][0-9]*$') {
+    $env:PACKAGE_VERSION -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+\+canary\.[0-9]{8}T[0-9]{6}Z$') {
     throw 'Canary Desktop release package identity is not an official canary tag'
 }
 if ($channel -ceq 'stable' -and
-    $env:PACKAGE_VERSION -notmatch '^rc\.[1-9][0-9]*-v[0-9]+\.[0-9]+\.[0-9]+-r[1-9][0-9]*$') {
+    $env:PACKAGE_VERSION -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*$') {
     throw 'Stable Desktop release package identity is not an official stable build tag'
 }
 $upstreamTag = $env:UPSTREAM_TAG

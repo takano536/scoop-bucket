@@ -4,22 +4,23 @@
 
 この文書は、このbucket自身が上流ソースからビルドしてGitHub Releasesへ配布する
 bucket-built distributionに適用する。`bucket/UDEVGothic-NF.json`のように上流が
-公開したバイナリを参照する通常のScoop manifestには、この文書の改訂番号・公開ゲート・
+公開したバイナリを参照する通常のScoop manifestには、この文書の公開ゲート・
 provenance・ライセンス/著作権/第三者通知ゲートを一律には適用しない。通常のmanifestは
 上流のversion、checkver、autoupdate、ライセンス表示に従う。
 
 ## 名前と正本
 
 - アプリごとにReleaseタグを`<app>/<version>`とする。versionはcanaryではcanonical
-  claim/build tagを正規化したidentity、stableでは公式Desktopのbuild tagに配布改訂番号を
-  付けた形式（下記「Scoop version」参照）で、`v`プレフィックスはversion自身が担うため
-  タグ側で追加しない。
-- Scoop versionとZIP名にも同じ配布改訂番号を含める。初回は`r1`。
-- 同じ上流版の修正だけ改訂番号を増やす。通常の再実行では増やさない。
-- 上流タグ・commitと配布版を区別する。`r2`でもビルド対象は同じ上流タグであり、
-  上流に存在しないタグを要求しない。
-- 公開済みアセットは上書きしない。修正版は別Releaseとし、過去のZIP・provenance・
-  版固定manifestを保持する。
+  claim/build tagを正規化したidentity、stableでは公式Desktopのbuild tag
+  （`rc.<N>-v<X.Y.Z>`）のSemVerと試行番号をScoopの比較順に並べ替えた
+  `v<X.Y.Z>-rc.<N>`（下記「Scoop version」参照）で、`v`プレフィックスはversion自身が
+  担うためタグ側で追加しない。
+- Scoop versionとZIP名は同じversionを使う。bucket独自の改訂番号は付けない。
+- 上流タグ・commitと配布版を区別する。Scoop versionは上流のclaim/build tagから
+  導出するが、上流に存在しないタグを要求しない。
+- 公開済みアセットは上書きしない。同じ上流版のまま配布内容を変える場合も、既存の
+  版のタグ・assetを再利用せず新しい上流版を待つ。過去のZIP・provenance・版固定manifestは
+  保持する。
 - 各配布版の正本はそのReleaseのアセット。最新版の案内は`main`のアプリ別manifestで
   あり、リポジトリ全体のLatest Releaseは使用しない。
 - ZIPはGitにcommitしない。Actions Artifactsは一時検証用で、Scoopの配布URLには使用
@@ -31,14 +32,16 @@ provenance・ライセンス/著作権/第三者通知ゲートを一律には�
   claimまたはadmission条件、外部サービスなどの実行条件を確認する。これらを他の
   アプリへ推測で適用しない。
 - `hermes-desktop-light.py`は、upstream canaryのcanonical claim/build tag
-  （`canary.<YYYYMMDD>T<HHMMSS>Z-v<X.Y.Z>`）を、Scoop versionのidentityである旧形式
-  （`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`）へ正規化してから
+  （`canary.<YYYYMMDD>T<HHMMSS>Z-v<X.Y.Z>`）を、Scoop versionのidentityである
+  `v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`へ正規化してから
   `scripts/distribution.py`のHermes Desktop Light helperへ渡す。旧形式のupstream tagも
-  移行期間は解決対象に残す。helper自体はこの正規化後のcanary identity（stableは
-  `rc.<N>-v<X.Y.Z>`）と改訂番号を受け取り、`<normalized-tag>-r<N>`を生成する。旧product
-  version形式（`2026.6864.2132.0-r1`、`<desktop>-alpha.dev.1-r1`、`0.0.0-alpha.dev.1-r1`）も
-  比較でき、通常のScoop更新で新形式へ進める。他のアプリ・未知のtag形式を推測で
-  このhelperへ渡さない。
+  移行期間は解決対象に残す。helperはこのcanary identityとstableの公式build tag
+  （`rc.<N>-v<X.Y.Z>`）を受け取り、canaryはidentityそのまま、stableはSemVerを先に
+  した`v<X.Y.Z>-rc.<N>`を生成する。改訂番号は付けない。旧bucket改訂番号付き形式
+  （`<official-tag>-r<N>`）と旧product version形式（`2026.6864.2132.0-r1`、
+  `<desktop>-alpha.dev.1-r1`、`0.0.0-alpha.dev.1-r1`）も既存Release/pointerと移行比較の
+  ためだけに比較でき、通常のScoop更新で新形式へ進める。他のアプリ・未知のtag形式を
+  推測でこのhelperへ渡さない。
 
 ## 複数アプリ
 
@@ -107,18 +110,20 @@ upstream sourceのchannelと、bucketが配布する**unofficial Light build**�
 別の属性である。
 
 Scoop versionは、canaryではupstreamのcanonical claim/build tagを
-`hermes-desktop-light.py`が旧形式のversion identityへ正規化した値（旧形式のupstream tagは
-そのidentityをそのまま使用）に、stableでは公式Desktopのbuild tagに、このbucketの改訂番号
-を付けた`<normalized-tag>-r<N>`を使う。canaryは
-`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z-r<N>`（例
-`v0.22.5+canary.20261023T070057Z-r1`）、stableは`rc.<N>-v<X.Y.Z>-r<N>`（例
-`rc.3-v0.22.0-r1`）。旧product version形式（`<desktop-version>-r<N>`、
-`<desktop-version>-alpha.dev.1-r<N>`、`0.0.0-alpha.dev.1-r1`）はすべて新形式より小さい
-ため、通常のScoop更新で新形式へ進める。同じofficial tagでは`r1 < r2`で、初回Desktop
-releaseはr1、同じpublished Desktop buildと同じbuild conditionsの再実行は同じ
-version/tag/assetsを再利用してno-opにする。canaryとstableは別のパッケージであり、
-互いの大小は順序の根拠にしない。r2以降は同じsourceを修正する承認済み手動dispatchだけで指定し、
-公開済みassetを上書きしない。
+`hermes-desktop-light.py`が`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z` identityへ
+正規化した値（旧形式のupstream tagはそのidentityをそのまま使用）、stableでは公式
+Desktopのbuild tag（`rc.<N>-v<X.Y.Z>`）のSemVerと試行番号をScoopの比較順に
+並べ替えた`v<X.Y.Z>-rc.<N>`を使う。改訂番号は付けない。canaryは
+`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`（例
+`v0.22.5+canary.20261023T070057Z`）、stableは`v<X.Y.Z>-rc.<N>`（例
+`v0.22.0-rc.3`）。旧bucket改訂番号付き形式（`<official-tag>-r<N>`）と旧product version
+形式（`<desktop-version>-r<N>`、`<desktop-version>-alpha.dev.1-r<N>`、
+`0.0.0-alpha.dev.1-r1`）は既存Release/pointerの解決と移行比較のためだけに許容し、
+いずれも新形式より小さいため、通常のScoop更新で新形式へ進める。同じpublished Desktop
+buildと同じbuild conditionsの再実行は同じversion/tag/assetsを再利用してno-opにする。
+build conditionsが変わった場合は同じversionを再配布できないため、新しい上流Desktop
+releaseを待つ。canaryとstableは別のパッケージであり、互いの大小は順序の根拠にしない。
+公開済みassetは上書きしない。
 
 保持する条件は既存と同じである。exact Windows build、Light payload、MIT license、
 third-party notices、native launch/remote gateway acceptance、artifactと公開URLのSHA256

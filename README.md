@@ -78,18 +78,18 @@ ZIPはGitにcommitせず、アプリ名でReleaseタグを分けます。
 | 項目 | 形式 |
 | --- | --- |
 | Releaseタグ | `<アプリ名>/<version>` |
-| Scoop version | canary: `<正規化後のidentity>-r<改訂番号>` / stable: `<公式Desktopのbuild tag>-r<改訂番号>` |
+| Scoop version | canary: `v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z` / stable: `v<X.Y.Z>-rc.<N>` |
 | ZIP | `<アプリ名>-<version>-windows-<arch>.zip` |
 
-versionはcanaryではupstreamのbuild tagをScoop version identityへ正規化して改訂番号を
-付けたもので、stableでは公式Desktopのbuild tagに改訂番号を付けたものです。Hermes Desktop
-Lightのcanary canonical tagは`canary.<YYYYMMDD>T<HHMMSS>Z-v<X.Y.Z>`、移行期間の旧形式tagは
+versionはcanaryではupstreamのbuild tagをScoop version identityへ正規化したもので、
+stableでは公式Desktopのbuild tag（`rc.<N>-v<X.Y.Z>`）のSemVerと試行番号を
+Scoopの比較順に並べ替えた`v<X.Y.Z>-rc.<N>`です。Hermes Desktop Lightのcanary
+canonical tagは`canary.<YYYYMMDD>T<HHMMSS>Z-v<X.Y.Z>`、移行期間の旧形式tagは
 `v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`であり、前者は`hermes-desktop-light.py`で後者の
-identityへ正規化される。canaryが`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z-r<N>`（例
-`v0.22.5+canary.20261023T070057Z-r1`）、stableが`rc.<N>-v<X.Y.Z>-r<N>`（例
-`rc.3-v0.22.0-r1`）です。
-初回は`r1`、同じ上流版の配布修正は`r2`以降です。同じ内容の再実行では番号を増やさず、
-公開済みファイルを上書きしません。新しい上流版では`r1`に戻します。
+identityへ正規化される。canaryが`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`（例
+`v0.22.5+canary.20261023T070057Z`）、stableが`v<X.Y.Z>-rc.<N>`（例
+`v0.22.0-rc.3`）です。bucket独自の改訂番号は付けません。
+同じ内容の再実行はidempotent no-opにし、公開済みファイルを上書きしません。
 アプリごとに公開・検証成功後のmanifestを最新版の正本とし、リポジトリ全体の
 Latest Releaseや他アプリの公開順には依存しません。
 
@@ -127,16 +127,19 @@ source commitのLight contractが無い場合は理由付きで成功skipし、�
 API障害やtag/handoff provenance不明はunsupportedとは区別して失敗する。upstream sourceの
 channelと、このbucketの**unofficial Light build**であることは別属性である。
 
-versionはcanaryのcanonical build tagを`hermes-desktop-light.py`が旧形式のversion
-identityへ正規化してから改訂番号を付けた`<normalized-tag>-r<N>`。
-canaryは`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z-r<N>`（例
-`v0.22.5+canary.20261023T070057Z-r1`）、stableは`rc.<N>-v<X.Y.Z>-r<N>`（例
-`rc.3-v0.22.0-r1`）。旧product version形式（`2026.6864.2132.0-r1`、
-`26.1014.7.54-alpha.dev.1-r1`、`0.0.0-alpha.dev.1-r1`）はすべて新形式より小さく、既存の
-公開済み版からも通常のScoop updateで進む。canaryとstableは別のパッケージで互いの大小は
-順序の根拠にしない。同じpublished build/conditionsの
-再実行は同じRelease/assetsを再利用してidempotent no-opにし、r2以降は承認済みmanual
-dispatchのみで指定する。
+versionはcanaryのcanonical build tagを`hermes-desktop-light.py`が
+`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z` identityへ正規化したもの。
+stableは公式Desktopのbuild tag（`rc.<N>-v<X.Y.Z>`）のSemVerと試行番号を
+Scoopの比較順に並べ替えた`v<X.Y.Z>-rc.<N>`。
+canaryは`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`（例
+`v0.22.5+canary.20261023T070057Z`）、stableは`v<X.Y.Z>-rc.<N>`（例
+`v0.22.0-rc.3`）。旧product version形式（`2026.6864.2132.0-r1`、
+`26.1014.7.54-alpha.dev.1-r1`、`0.0.0-alpha.dev.1-r1`）と、旧bucket改訂番号付き
+official-tag形式（`...-r<N>`）は既存Release/pointerの解決と移行比較のためだけに
+許容し、いずれも新形式より小さい。既存の公開済み版からも通常のScoop updateで進む。
+canaryとstableは別のパッケージで互いの大小は順序の根拠にしない。
+同じpublished build/conditionsの再実行は同じRelease/assetsを再利用して
+idempotent no-opにし、build conditionsが変わっても同じ上流版では再配布しない。
 
 build/acceptanceはWindows Actionsでのみ実行し、Light payload、MIT/license notices、
 native smoke、remote gateway/Scoop acceptance、artifactと公開URLのSHA256を検証する。

@@ -47,23 +47,25 @@
 
 - `bucket/UDEVGothic-NF.json` のように、上流が公開したバイナリをURLとhashで参照する
   manifestは、上流のversion、checkver、autoupdate、ライセンス表示に従う。
-- このbucketの自前配布物向けの改訂番号（`rN`）、Release tag、ZIP命名規則、
-  公開ゲート、provenance・ライセンス・著作権・第三者通知の確認ゲートは、
+- このbucketの自前配布物向けのRelease tag、ZIP命名規則、公開ゲート、
+  provenance・ライセンス・著作権・第三者通知の確認ゲートは、
   そのmanifestには適用しない。
 
 ### このbucketがビルドして配布するアプリ
 
 - このbucketのworkflowが上流ソースからビルドし、GitHub Releasesに公開するアプリは、
   [配布ルール](docs/distribution-policy.md)とアプリ固有の契約に従う。
-- Release tagは`<app>/<version>`、Scoop manifest version（以下version）は
-  upstream canaryのcanonical claim/build tag（`canary.<YYYYMMDD>T<HHMMSS>Z-v<X.Y.Z>`、
-  移行期間は旧形式`v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`も解決対象）を
-  `hermes-desktop-light.py`が旧形式のversion identityへ正規化し、stableは公式Desktopの
-  build tag（`rc.<N>-v<X.Y.Z>`）を使って、このbucketの改訂番号を付けた
-  `<normalized-tag>-r<revision>`とする。ZIP名は
+- Release tagは`<app>/<version>`。Scoop versionはcanaryではupstream canaryの
+  canonical claim/build tag（`canary.<YYYYMMDD>T<HHMMSS>Z-v<X.Y.Z>`、移行期間は旧形式
+  `v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`も解決対象）を`hermes-desktop-light.py`が
+  `v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z` identityへ正規化したもの、stableでは公式
+  Desktopのbuild tag（`rc.<N>-v<X.Y.Z>`）をScoopの比較順に並べ替えた
+  `v<X.Y.Z>-rc.<N>`を使う。bucket独自の改訂番号は付けない。ZIP名は
   `<app>-<version>-windows-<arch>.zip`とする。
-- 例：canaryは`v0.22.5+canary.20261023T070057Z-r1`、stableは`rc.3-v0.22.0-r1`。
-- 改訂番号、同じ上流版の修正版、再実行、ライセンス・通知確認の扱いは、共通ルールと
+- 例：canaryは`v0.22.5+canary.20261023T070057Z`、stableは`v0.22.0-rc.3`。
+  旧形式の改訂番号付きversion（`...-r<N>`）は既存Release/pointerの解決と移行順序の
+  ためだけに許容する。
+- 同じ上流版の修正版、再実行、ライセンス・通知確認の扱いは、共通ルールと
   アプリ固有文書の両方を確認する。アプリ固有の条件は、各アプリの検証文書に記載する。
 
 ## CIの安全規則
