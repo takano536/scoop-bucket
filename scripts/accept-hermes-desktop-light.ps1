@@ -741,8 +741,8 @@ try {
     New-Item -ItemType Directory -Force -Path $gatewayHome, $hermesHome, $userData | Out-Null
 
     $python = (Get-Command python -ErrorAction Stop).Source
-    $gatewayPort = Get-Random -Minimum 22000 -Maximum 32000
-    $artifactPort = Get-Random -Minimum 32000 -Maximum 42000
+    $gatewayPort = Get-AvailableLoopbackPort -Minimum 22000 -Maximum 32000
+    $artifactPort = Get-AvailableLoopbackPort -Minimum 32000 -Maximum 42000
     $gatewayUri = "http://127.0.0.1:$gatewayPort"
     Write-Stage 'gateway-start' "port=$gatewayPort"
     $env:HERMES_HOME = $gatewayHome
@@ -770,7 +770,9 @@ try {
 
     $runtimeVersion = '0.0.0-alpha.dev.1-r1'
     $runtimeAfterVersion = $PackageVersion
-    $cdpPort = Get-Random -Minimum 43000 -Maximum 50000
+    # Electron cannot open its CDP listener on a port Windows reserved for
+    # dynamic allocation (the default range starts at 49152).
+    $cdpPort = Get-AvailableLoopbackPort -Minimum 43000 -Maximum 49152
     $cdpArgument = "--remote-debugging-port=$cdpPort"
     $manifest = [ordered]@{
         version = $runtimeVersion

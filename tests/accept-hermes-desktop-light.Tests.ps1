@@ -360,3 +360,22 @@ Describe 'Hermes Desktop Light Windows runtime classification' {
         $result.accepted | Should -BeFalse
     }
 }
+
+Describe 'Hermes Desktop Light loopback port selection' {
+    It 'returns a bindable port below the Windows dynamic range' {
+        $port = Get-AvailableLoopbackPort -Minimum 43000 -Maximum 49152
+
+        $port | Should -BeGreaterOrEqual 43000
+        $port | Should -BeLessThan 49152
+        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $port)
+        try {
+            $listener.Start()
+        } finally {
+            $listener.Stop()
+        }
+    }
+
+    It 'rejects a port range without candidates' {
+        { Get-AvailableLoopbackPort -Minimum 43000 -Maximum 43000 } | Should -Throw '*Invalid loopback port range*'
+    }
+}
