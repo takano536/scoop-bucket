@@ -933,7 +933,7 @@ try {
             runner = 'same Windows runner, localhost, read-only acceptance job'
         }
         runtime = $runtimeEvidence
-        localExecution = 'Light ZIP has no resources/agent-payload; probe observed bootstrap-needed and no local agent was started. The first-run local-install affordance is bootstrap-only, not a bundled local backend.'
+        localExecution = 'Hermes Light is remote-only: no resources/agent-payload is shipped, the local backend probe is rejected, and no local install offer is shown or started.'
         updater = "Scoop update migrated the historical $runtimeVersion manifest to the new Desktop-release $runtimeAfterVersion version using a disposable local bucket; installed manifest/install versions, resolved current target, and shortcut target were read back and asserted."
         uninstall = 'App directory and Start-menu shortcut removed; HERMES_HOME/user data remained by design.'
     }

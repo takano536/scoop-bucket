@@ -525,6 +525,16 @@ upstream source paths, and attributes it to the checked-out upstream root `LICEN
 mapping is exact; an unknown native executable, or a missing source/build path, remains
 fail-closed.
 
+### Remote-only Light acceptance
+
+Upstream `v1.1.0` enforces the Light payload as remote-only: `assertLocalBackendAllowed()`
+rejects local backend resolution with `Hermes Light is remote-only. Connect to an existing
+Hermes gateway.`, and the first-run overlay renders `LightWelcome` instead of the local
+install card. Windows acceptance therefore expects `probeLocalBackend` to reject with that
+remote-only error and asserts the `Install Hermes locally` offer is absent; no local install
+is started. The previous expectation that the probe returns `bootstrap-needed` fails closed
+on the new upstream behavior.
+
 ## Desktop-release publication and open verification
 
 The publisher creates a prerelease tag `<app>/<version>`; for canary, `hermes-desktop-light.py`
