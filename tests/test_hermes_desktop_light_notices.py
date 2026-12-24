@@ -617,35 +617,39 @@ class NoticeTests(unittest.TestCase):
             )
             self.assertEqual(graph['unresolvedItems'], ['Unresolved shipped item: assets/unattributed.bin'])
 
-    def test_verified_first_party_native_asset_is_attributed(self):
-        output = "native/win32-x64/hud-modifier-monitor.exe"
-        with tempfile.TemporaryDirectory() as scratch, patch.object(
-            notices, "shipped_dist_files", return_value={output}
-        ):
-            source = Path(scratch) / "source"
-            desktop = source / "apps" / "desktop"
-            (desktop / "package.json").parent.mkdir(parents=True)
-            (desktop / "package.json").write_text(
-                json.dumps({"name": "desktop", "dependencies": {}}),
-                encoding="utf-8",
-            )
-            for relative in notices.FIRST_PARTY_NATIVE_ASSETS[output]:
-                path = source / relative
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text("verified source", encoding="utf-8")
-            graph = notices.bundle_module_graph(source, Path(scratch) / "pack")
-            self.assertEqual(graph["unresolvedItems"], [])
-            self.assertEqual(
-                graph["firstPartyAssets"],
-                [
-                    {
-                        "path": output,
-                        "license": "LICENSE",
-                        "sources": list(notices.FIRST_PARTY_NATIVE_ASSETS[output]),
-                    }
-                ],
-            )
-            self.assertEqual(graph["assetSources"][output], list(notices.FIRST_PARTY_NATIVE_ASSETS[output]))
+    def test_verified_first_party_native_assets_are_attributed(self):
+        for output in sorted(notices.FIRST_PARTY_NATIVE_ASSETS):
+            with self.subTest(output=output):
+                with tempfile.TemporaryDirectory() as scratch, patch.object(
+                    notices, "shipped_dist_files", return_value={output}
+                ):
+                    source = Path(scratch) / "source"
+                    desktop = source / "apps" / "desktop"
+                    (desktop / "package.json").parent.mkdir(parents=True)
+                    (desktop / "package.json").write_text(
+                        json.dumps({"name": "desktop", "dependencies": {}}),
+                        encoding="utf-8",
+                    )
+                    for relative in notices.FIRST_PARTY_NATIVE_ASSETS[output]:
+                        path = source / relative
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_text("verified source", encoding="utf-8")
+                    graph = notices.bundle_module_graph(source, Path(scratch) / "pack")
+                    self.assertEqual(graph["unresolvedItems"], [])
+                    self.assertEqual(
+                        graph["firstPartyAssets"],
+                        [
+                            {
+                                "path": output,
+                                "license": "LICENSE",
+                                "sources": list(notices.FIRST_PARTY_NATIVE_ASSETS[output]),
+                            }
+                        ],
+                    )
+                    self.assertEqual(
+                        graph["assetSources"][output],
+                        list(notices.FIRST_PARTY_NATIVE_ASSETS[output]),
+                    )
 
     def test_website_static_asset_is_app_owned(self):
         output = 'assets/official-art.jpg'

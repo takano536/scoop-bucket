@@ -472,14 +472,15 @@ async function run() {
       writeStage('local-backend-probe-start')
       const localOfferVisible = await evaluate(client, `document.body.innerText.includes('Install Hermes locally')`, 'local-install offer visibility')
       const localProbe = await bridge(client, 'probeLocalBackend')
-      assert(localProbe.ok, `local backend probe failed: ${redact(localProbe.error)}`)
-      assert(localProbe.value && localProbe.value.bootstrapNeeded === true,
-        `Light local probe did not report bootstrap-needed: ${JSON.stringify(localProbe.value)}`)
+      assert(!localProbe.ok, 'Light local backend probe was unexpectedly accepted')
+      assert(/remote-only/.test(String(localProbe.error)),
+        `Light local probe did not report remote-only: ${redact(localProbe.error)}`)
+      assert(localOfferVisible !== true, 'Light showed a local install offer')
       result.localExecution = {
-        localInstallOfferVisible: localOfferVisible === true,
-        probe: { bootstrapNeeded: true },
+        localInstallOfferVisible: false,
+        probe: { remoteOnlyRejected: true },
         localInstallNotStarted: true,
-        conclusion: 'No bundled local backend was runnable; the first-run local option resolves to bootstrap-needed and was not executed.'
+        conclusion: 'Hermes Light is remote-only; the local backend probe is rejected and no local install offer is shown.'
       }
 
       writeStage('connection-negative-test-start')

@@ -509,6 +509,32 @@ output under `firstPartyAssets`, lists its verified upstream source paths, and a
 the checked-out upstream root `LICENSE` (MIT). The mapping is exact; an unknown native
 executable, or a missing source/build path, remains fail-closed.
 
+### First-party Windows device command host attribution
+
+Upstream `v1.1.0` (`rc.2-v1.1.0` and `canary.20261223T203905Z-v1.1.0`) added a second
+generated native output, `native/win32-x64/device-exec-host.exe`. At both pins the upstream
+`apps/desktop/scripts/build-device-exec-host.mjs` compiles the in-repository
+`apps/desktop/electron/native/device-exec-host.cs` with the Windows .NET Framework `csc.exe`
+resolved by `resolveWindowsFrameworkCompiler` from `build-hud-modifier-monitor.mjs`; it does
+not download or copy a prebuilt helper. The source only uses the Windows `kernel32.dll` APIs,
+with no third-party library linked into this binary. `stage-native-deps.mjs` invokes
+`buildDeviceExecHost()` on `win32` while preparing the Desktop payload.
+
+The notice generator records this exact output under `firstPartyAssets`, lists its verified
+upstream source paths, and attributes it to the checked-out upstream root `LICENSE` (MIT). The
+mapping is exact; an unknown native executable, or a missing source/build path, remains
+fail-closed.
+
+### Remote-only Light acceptance
+
+Upstream `v1.1.0` enforces the Light payload as remote-only: `assertLocalBackendAllowed()`
+rejects local backend resolution with `Hermes Light is remote-only. Connect to an existing
+Hermes gateway.`, and the first-run overlay renders `LightWelcome` instead of the local
+install card. Windows acceptance therefore expects `probeLocalBackend` to reject with that
+remote-only error and asserts the `Install Hermes locally` offer is absent; no local install
+is started. The previous expectation that the probe returns `bootstrap-needed` fails closed
+on the new upstream behavior.
+
 ## Desktop-release publication and open verification
 
 The publisher creates a prerelease tag `<app>/<version>`; for canary, `hermes-desktop-light.py`
