@@ -31,6 +31,10 @@ JETBRAINS_ASSET_FILE = re.compile(
     re.I,
 )
 FIRST_PARTY_NATIVE_ASSETS = {
+    "native/win32-x64/device-exec-host.exe": (
+        "apps/desktop/electron/native/device-exec-host.cs",
+        "apps/desktop/scripts/build-device-exec-host.mjs",
+    ),
     "native/win32-x64/hud-modifier-monitor.exe": (
         "apps/desktop/electron/native/hud-modifier-monitor-win.cs",
         "apps/desktop/electron/native/hud-modifier-gesture.cs",
