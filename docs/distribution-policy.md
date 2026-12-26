@@ -1,10 +1,11 @@
-# ビルド済みアプリの配布ルール
+# 配布物のルール
 
 [この変更の実行済み検証と未確認事項](distribution-validation.md)
 
-この文書は、このbucket自身が上流ソースからビルドしてGitHub Releasesへ配布する
-bucket-built distributionに適用する。`bucket/UDEVGothic-NF.json`のように上流が
-公開したバイナリを参照する通常のScoop manifestには、この文書の公開ゲート・
+この文書は、このbucket自身が上流ソースからビルドし、または公式のLight MSIXを展開・
+再梱包してGitHub Releasesへ配布するbucket-built distributionに適用する。
+`bucket/UDEVGothic-NF.json`のように上流が公開したバイナリを参照する通常のScoop
+manifestには、この文書の公開ゲート・
 provenance・ライセンス/著作権/第三者通知ゲートを一律には適用しない。通常のmanifestは
 上流のversion、checkver、autoupdate、ライセンス表示に従う。
 
@@ -65,8 +66,9 @@ Desktop-release detectorとして読む。
 | `hermes-desktop-light` | `https://hermes-assets.nousresearch.com/releases/win32/stable/stable.appinstaller` |
 | `hermes-desktop-light-canary` | `https://hermes-assets.nousresearch.com/releases/win32/light/canary/canary.appinstaller` |
 
-両パッケージは同じunofficial Light payload（ローカルのPython/agentを含まない）で、
-異なるのは追従するupstream channelだけである。Release/tagは`hermes-desktop-light/`の
+どちらもunofficial Lightパッケージ（ローカルのPython/agentを含まない）で、異なるのは
+追従するupstream channelと用意方法である。stableはexact sourceからLightをビルドし、
+canaryは公式Light x64 MSIXを展開して再梱包する。Release/tagは`hermes-desktop-light/`の
 名前空間を共有し、version形式がchannelを表す。manifest file、pointer、shortcut名は
 パッケージごとに分かれ、2つを同時にインストールできる。shortcutは
 `<Start Menu>\Programs\Scoop Apps\<label>.lnk`へアプリ別フォルダなしで作られるため、
@@ -74,7 +76,8 @@ Desktop-release detectorとして読む。
 `Hermes Desktop Light Canary (Unofficial)`と必ず分ける。
 
 feedの`MainBundle/@Version`とMSIX URLが同じ4要素product versionであることを確認し、
-Windows packageのHEAD size/ETagを記録する。commit-onlyの`releases/commit/<sha>/`成果物、
+Windows packageのHEAD size/ETagを検証して、feedのETag/Last-Modifiedを記録する。
+commit-onlyの`releases/commit/<sha>/`成果物、
 agent-only GitHub Release、通常のmain進行、draftだけのタグ、同じfeedの再観測はDesktop
 releaseではない。
 
@@ -90,7 +93,7 @@ R2のimmutableな`releases/tag/<tag>/handoff-light-windows-universal.json`はfee
 だけを、`handoff-light-win32-x64.json`はx64 MSIXと`light-metadata-windows-x64.json`だけ
 を列挙することを必須とし、サイズ・SHA256・metadataのcommit/tag/identity/publisher/
 version/archをfeedと完全commitへ結び付ける。bucketが展開して使う実体はbundleではなく
-x64 MSIXであり、feedのbundle URL/SHA256も記録する。
+x64 MSIXであり、x64 MSIXのreceiptを検証してそのURL/SHA256を記録する。
 
 stable feedはMSIX URIが`releases/tag/<build tag>/HermesBundled-<version>-win.msixbundle`
 を直接指すため、そのbuild tagを正本とする。stable build tag（`rc.<N>-vX.Y.Z`または
@@ -107,9 +110,10 @@ bucket側でclaim refがadmitted tag objectへ解決することを確認する�
 archive tagは失敗させる。stableのhandoffはsideload bundle、Store提出用bundle、
 per-architecture bundle、AutoUpdate manifestを持ち得るが、配布対象はuniversalな
 sideload bundleだけであり、それを一意に選べないreceiptや未知のartifactを含むreceiptは
-失敗とする。公式配布源URL、Desktop channel/version、build tag、release tag、
-upstream commit、package SHA/ETag、bucket-side build commitをRelease bodyと
-`provenance.json`へ記録する。
+失敗とする。公式配布源URL、Desktop channel/version、build tag、
+upstream commit、配布対象packageのURL/SHA256、feed ETag/Last-Modified、条件fingerprint、
+license digest、bucket-side build commitを`provenance.json`へ記録し、公開Release本文にも
+配布源URL、channel、build tag、commit、package/Light ZIPのSHA256を示す。
 
 Desktop sourceが`apps/desktop/product-identity.cjs`のLight identityとmanaged builderの
 Light contractを持つかは、Desktop-release detectionの後にexact commitで判定する。
@@ -142,7 +146,7 @@ Scoopが更新を所有するため、`resources/install-stamp.json`とElectron 
 stableは従来どおりexact sourceからLightをビルドする。どちらの成果物もbucketの
 unofficial unsigned ZIPであり、公式MSIXそのものではない。
 
-保持する条件は既存と同じである。exact Windows build、Light payload、MIT license、
+保持する条件は既存と同じである。exact upstream package/source、Light payload、MIT license、
 third-party notices、native launch/remote gateway acceptance、artifactと公開URLのSHA256
 検証を行う。上流`LICENSE`はexact commitの本文が、レビュー済みのMIT本文と既知の追記notice
 の完全一致であることを検証する。GitHubのlicense classifierが追記noticeで`NOASSERTION`を

@@ -21,10 +21,11 @@
   unsupported skipではなくnon-zero failureである。
 - sourceのLight identity/managed builderをexact commitで検査し、非対応なら理由付き
   skip（exit 0）とする。skipではcurrent manifestを変更せず、mainへfallbackしない。
-- 配布物は追従中channelの公式sourceから作る**unofficial Light build**である。upstreamの
-  channelとbucket distributionの非公式性を同一視しない。canaryは公式Light x64 MSIXを
-  展開して再梱包し（Electronの自前ビルドなし）、Scoopが更新を所有するよう
-  `updateMechanism`を`external`へ正規化する。stableはexact sourceからLightをビルドする。
+- 配布物は、stableでは追従中channelのexact sourceから作る**unofficial Light build**、
+  canaryでは公式Light x64 MSIXを展開して再梱包する**unofficial Light package**である。
+  canaryはElectronの自前ビルドを行わず、Scoopが更新を所有するよう
+  `updateMechanism`を`external`へ正規化する。upstreamのchannelとbucket配布物の
+  非公式性は別属性である。
 - upstream canary claim/build tagはcanonicalな
   `canary.<YYYYMMDD>T<HHMMSS>Z-v<X.Y.Z>`であり、移行期間は旧形式
   `v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`も解決対象とする。`hermes-desktop-light.py`が
@@ -101,6 +102,7 @@ skipされた。main向けpublishと公開後のアプリ内更新チェック�
 
 ## 実際に観測した公式canary publication
 
+これは旧full Desktop canary配布を観測した記録であり、現在追従している公式Light canary feedとは別である。
 調査時点のfeedは`Version=26.1009.7.410`、package URL
 `https://hermes-assets.nousresearch.com/releases/win32/canary/HermesBundled-26.1009.7.410-win.msixbundle`
 （HEAD size `4336848216`、ETag
