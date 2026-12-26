@@ -11,6 +11,7 @@ import re
 import shutil
 import struct
 import tarfile
+import time
 import urllib.request
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -301,11 +302,16 @@ def reviewed_distribution_blockers(
 
 def fetch_evidence(url: str) -> bytes:
     """Fetch one reviewed immutable evidence file for an explicit override."""
-    try:
-        with urllib.request.urlopen(url, timeout=60) as response:
-            return response.read()
-    except OSError as exc:
-        raise RuntimeError(f"Cannot fetch license evidence: {url}") from exc
+    last_error: OSError | None = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as response:
+                return response.read()
+        except OSError as exc:
+            last_error = exc
+            if attempt < 2:
+                time.sleep(2**attempt)
+    raise RuntimeError(f"Cannot fetch license evidence: {url}") from last_error
 
 
 def read_json(path: Path) -> dict:

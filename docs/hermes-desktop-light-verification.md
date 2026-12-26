@@ -94,8 +94,10 @@ integrityの対象なので書き換えない。Scoop所有へ切り替えるた
 
 Linux上の`plan`は上記feed/handoffから`version=v1.1.1+canary.20261226T064437Z`、
 `desktop_artifact_url=.../releases/tag/canary.20261226T064437Z-v1.1.1/HermesLight-1.1.1_canary.20261226T064437Z-win-x64.msix`、
-`desktop_artifact_sha256=c12fb...`を出力した。Windows runnerでの展開・起動smoke・
-Scoop受入・CI結果はPR実行で確認する。
+`desktop_artifact_sha256=c12fb...`を出力した。Windows runnerのPR検証では、build
+（公式MSIX取得・展開・stamp正規化・bundle graph・notices生成・native smoke）と
+acceptance（Scoop install・remote gateway接続・acceptance）が成功し、publishはPRのため
+skipされた。main向けpublishと公開後のアプリ内更新チェックは未検証である。
 
 ## 実際に観測した公式canary publication
 
