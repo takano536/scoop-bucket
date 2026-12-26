@@ -1,8 +1,8 @@
 # bucket-built distributionの検証記録
 
-この文書は、このbucket自身がビルドして配布するアプリに共通する検証記録の形式と
-確認範囲を定める。通常の上流バイナリ参照manifestには、bucket-built distribution
-向けの公開・成果物ゲートを適用しない。実行結果、上流commit、artifact、未確認
+この文書は、このbucket自身がビルドし、または公式配布物を展開・再梱包して配布する
+アプリに共通する検証記録の形式と確認範囲を定める。通常の上流バイナリ参照manifestには、
+bucket-built distribution向けの公開・成果物ゲートを適用しない。実行結果、上流commit、artifact、未確認
 事項はアプリ固有の契約文書に記録し、この文書ではアプリのversion形式やstable/
 admission条件を決めない。
 
@@ -14,7 +14,7 @@ bucket-built distributionを変更する場合、アプリ固有の契約に従�
 | --- | --- |
 | Python・静的回帰テスト | 実行したコマンド、件数、結果、対象アプリ固有の契約テスト |
 | manifest・version | `<app>.json`のURL、SHA256、version、更新順、downgrade拒否 |
-| Windows build・受入 | 実行したworkflow/run、上流commit、起動・更新・runtime結果 |
+| Windows build/再梱包・受入 | 実行したworkflow/run、上流commit、起動・更新・runtime結果 |
 | 公開安全性 | read-only検証、Draft/Releaseのimmutable扱い、公開URLの再検証 |
 | README・main書き戻し | 書き戻しを行った場合のcommitとreadback、行わない場合の理由 |
 

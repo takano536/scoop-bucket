@@ -502,7 +502,11 @@ class PublishContractTests(unittest.TestCase):
         self.assertIn("hermes-desktop-light%2Fv0.21.6+canary.20261009T070410Z", data["architecture"]["64bit"]["url"])
         self.assertEqual(data["shortcuts"], [["hermes-light-canary.exe", "Hermes Desktop Light Canary (Unofficial)"]])
         self.assertIn("metadata/hermes-desktop-light-release.json", data["checkver"]["url"])
-        self.assertIn("officially published Hermes Desktop canary", data["notes"])
+        self.assertEqual(
+            data["description"],
+            "Hermes Desktop Light unofficial remote-only repack of the official Hermes Desktop Light canary MSIX",
+        )
+        self.assertIn("repack of the officially published Hermes Desktop canary Light MSIX", data["notes"])
 
     def test_release_pointer_records_both_upstream_and_bucket_identity(self):
         pointer = light.release_pointer(

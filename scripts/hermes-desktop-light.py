@@ -211,7 +211,11 @@ def manifest(
     )
     return {
         "version": version,
-        "description": "Hermes Desktop Light unofficial remote-only build from an official Hermes Desktop " + channel.name,
+        "description": (
+            "Hermes Desktop Light unofficial remote-only repack of the official Hermes Desktop Light canary MSIX"
+            if channel.name == "canary"
+            else "Hermes Desktop Light unofficial remote-only build from an official Hermes Desktop stable"
+        ),
         "homepage": "https://github.com/NousResearch/hermes-agent",
         "license": "MIT",
         "architecture": {"64bit": {"url": _download_url(repository, tag, name), "hash": digest}},
@@ -316,7 +320,7 @@ def _release_notes(
     channel: Channel = CHANNELS[DEFAULT_CHANNEL],
 ) -> str:
     return (
-        f"Unofficial Hermes Desktop Light build for officially published Desktop {desktop_version}.\n\n"
+        f"Unofficial Hermes Desktop Light {channel.name} package for officially published Desktop {desktop_version}.\n\n"
         f"Official Desktop distribution source: {live['desktopSourceUrl']}\n"
         f"Official Desktop channel: `{channel.name}`\n"
         f"Official Desktop build tag: `{upstream_tag}`\n"
@@ -325,8 +329,14 @@ def _release_notes(
         f"Bucket build commit: `{record.get('bucketCommit', 'unknown')}`\n"
         f"Desktop package SHA256: `{live['desktopArtifactSha256']}`\n"
         f"Light artifact SHA256: `{record['sha256']}`\n\n"
-        f"This is an unofficial unsigned Light build; the upstream source is a published {channel.name} build and "
-        "the bucket distribution is not an official Light asset. It contains no local Python or agent."
+        + (
+            "This is an unofficial unsigned Light repack of the officially published "
+            f"{channel.name} MSIX; the bucket distribution is not an official Light asset. "
+            if channel.name == "canary"
+            else "This is an unofficial unsigned Light build from the published "
+            f"{channel.name} source; the bucket distribution is not an official Light asset. "
+        )
+        + "It contains no local Python or agent."
     )
 
 

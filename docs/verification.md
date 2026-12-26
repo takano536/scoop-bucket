@@ -1,9 +1,9 @@
 # 検証手順
 
 この手順は、リポジトリのルートで実行する共通の入口である。ローカルで実行できない
-Windows専用処理は、対応するGitHub Actionsの項目として記載する。アプリをこのbucket
-自身がビルドして配布する場合の詳細な受入条件、公開ゲート、実行済み・未確認の状態は、
-それぞれのアプリ固有文書を参照する。
+Windows専用処理は、対応するGitHub Actionsの項目として記載する。このbucket自身が
+ビルドし、または公式配布物を展開・再梱包して配布する場合の詳細な受入条件、公開ゲート、
+実行済み・未確認の状態は、それぞれのアプリ固有文書を参照する。
 
 ## ローカル検証
 
@@ -159,16 +159,16 @@ bucket-built distributionのbuild、smoke、受入条件、公開ゲート、成
 | bucket-built distributionの更新順 | CI | 該当アプリの契約が定める版形式だけを`Compare-Version`で確認する。 |
 | autoupdate回帰 | Autoupdate validation | 一時fixtureでPowerShellの回帰ケースを実行する。 |
 | live autoupdate | Autoupdate validation | 実URLを取得し、hashと`extract_dir`を確認する。 |
-| 全manifestの実install | Bucket install | Windows runnerで`bucket/`の各アプリを`scoop install`し、失敗したmanifestを報告する。 |
+| `scoop install`による実install | Bucket install | PR・pushでは変更されたmanifest、手動では`scope`に従い対象を`bucket/`から選び、Windows runnerで`scoop install`して結果を確認する。 |
 | READMEテスト・生成 | README | Python unittest、生成、`--check`を実行する。 |
 | アプリ固有のbuild・受入・公開 | 各アプリのworkflow | アプリ固有文書の契約とゲートに従う。 |
 
 ## PRマージ前後の扱い
 
 Pull Requestでは、変更されたpathに対応するread-only検証workflowを実行する。README生成や
-自動更新の書き戻しなど、write権限を持つjobはPull Requestでは実行しない。アプリを
-このbucket自身がビルドして配布する場合は、受入条件、公開ゲート、成果物と上流commitの
-対応、未確認事項をアプリ固有文書に記録する。
+自動更新の書き戻しなど、write権限を持つjobはPull Requestでは実行しない。このbucket自身が
+ビルドし、または公式配布物を展開・再梱包して配布する場合は、受入条件、公開ゲート、
+成果物と上流commitの対応、未確認事項をアプリ固有文書に記録する。
 
 Windows上のScoop実インストール、実Release公開、外部サービス接続、認証移行などは、
 共通のローカル手順やPull Requestだけでは検証済みとしない。実行範囲と阻害条件を各
