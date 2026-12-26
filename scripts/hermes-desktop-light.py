@@ -48,7 +48,16 @@ DESKTOP_VERSION_PATTERN = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0
 CANARY_TAG = re.compile(
     r"^canary\.(?P<stamp>20\d{6}T\d{6}Z)-v(?P<core>(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$"
 )
-LEGACY_CANARY_TAG = re.compile(r"^v[^+\s]+\+canary\.(?P<stamp>20\d{6}T\d{6}Z)$")
+LEGACY_CANARY_TAG = re.compile(
+    r"^v(?P<core>(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\+canary\.(?P<stamp>20\d{6}T\d{6}Z)$"
+)
+LIGHT_CANARY_FEED_PATH = "releases/win32/light/canary/canary.appinstaller"
+LIGHT_PRODUCT_IDENTITY = "NousResearch.HermesLightCanary"
+LIGHT_ARCH_MSIX = re.compile(
+    r"^HermesLight-(?P<core>(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))_"
+    r"(?P<stamp>canary\.20\d{6}T\d{6}Z)-win-x64\.msix$"
+)
+LIGHT_METADATA_NAME = "light-metadata-windows-x64.json"
 # Stable Desktop bundles are archived under the build tag that produced them.
 # They are cut from a release candidate, so the immutable build tag keeps the
 # ``rc.N-`` prefix while the package metadata names the published release.
@@ -76,9 +85,9 @@ class Channel(NamedTuple):
 CHANNELS = {
     "canary": Channel(
         name="canary",
-        feed_path="releases/win32/canary/canary.appinstaller",
+        feed_path=LIGHT_CANARY_FEED_PATH,
         executable="hermes-light-canary.exe",
-        product_identity="NousResearch.HermesBundledCanary",
+        product_identity=LIGHT_PRODUCT_IDENTITY,
     ),
     "stable": Channel(
         name="stable",
@@ -221,8 +230,14 @@ def manifest(
             "shortcuts": [[executable, label]],
         },
         "notes": (
-            "Unofficial unsigned x64 Light build based on the officially published Hermes Desktop "
-            f"{channel.name} source. The upstream source channel and this bucket's unofficial Light distribution "
+            (
+                "Unofficial unsigned x64 Light repack of the officially published Hermes Desktop "
+                f"{channel.name} Light MSIX. "
+                if channel.name == "canary"
+                else "Unofficial unsigned x64 Light build based on the officially published Hermes Desktop "
+                f"{channel.name} source. "
+            )
+            + "The upstream source channel and this bucket's unofficial Light distribution "
             "are separate; no local Python or agent is bundled. Connect to an existing Hermes gateway."
         ),
     }
@@ -411,6 +426,13 @@ def _desktop_feed(channel: Channel = CHANNELS[DEFAULT_CHANNEL]) -> dict:
     desktop_version_key(version)
     artifact_url = main.attrib.get("Uri", "")
     layout = _bundle_layout(channel, artifact_url, version)
+    if channel.name == "canary":
+        if main.attrib.get("Name") != channel.product_identity:
+            raise ProvenanceError("Official Light canary feed does not name the Light canary product")
+        publisher = main.attrib.get("Publisher", "")
+        if not publisher:
+            raise ProvenanceError("Official Light canary feed has no package publisher")
+        layout["desktopPublisher"] = publisher
     _, artifact_headers = _http(artifact_url, method="HEAD")
     return {
         "desktopVersion": version,
@@ -429,18 +451,18 @@ def _desktop_feed(channel: Channel = CHANNELS[DEFAULT_CHANNEL]) -> dict:
 def _bundle_layout(channel: Channel, artifact_url: str, version: str) -> dict:
     """Validate the feed's bundle location for the channel.
 
-    The canary channel serves bundles from a mutable channel directory, so the
-    immutable build tag is recovered from the product version (see
-    :func:`_tag_for_product_version`).  The stable channel archives bundles
-    under the immutable build tag itself, so the feed URI already carries the
-    provenance the canary path has to look up.
+    The canary channel serves official Light bundles from a mutable channel
+    directory, so the immutable build tag is recovered from the product version
+    (see :func:`_tag_for_product_version`).  The stable channel archives its
+    full Desktop bundles under the immutable build tag itself, so the feed URI
+    already carries the provenance the canary path has to look up.
     """
-    name = f"HermesBundled-{version}-win.msixbundle"
+    name = f"HermesLight-{version}-win.msixbundle" if channel.name == "canary" else f"HermesBundled-{version}-win.msixbundle"
     parsed = urlsplit(artifact_url)
     if f"{parsed.scheme}://{parsed.netloc}" != DESKTOP_PUBLIC_BASE:
         raise ProvenanceError("Official Desktop feed points outside the published asset host")
     if channel.name == "canary":
-        if parsed.path != f"/releases/win32/canary/{name}":
+        if parsed.path != f"/releases/win32/light/canary/{name}":
             raise ProvenanceError("Official Desktop feed points outside the known canary artifact layout")
         return {}
     match = re.fullmatch(r"/releases/tag/(?P<tag>[A-Za-z0-9][A-Za-z0-9._+-]*)/(?P<name>[^/]+)", parsed.path)
@@ -537,7 +559,160 @@ def _handoff_artifact(files, expected_name: str, channel: Channel) -> dict:
     return selected[0]
 
 
+def _light_handoff_files(files, label: str) -> dict[str, tuple[str, int]]:
+    """Validate the small, closed file receipt of one official Light handoff."""
+    if not isinstance(files, list) or not files:
+        raise ProvenanceError(f"{label} handoff receipt has no files")
+    records: dict[str, tuple[str, int]] = {}
+    for row in files:
+        if not isinstance(row, dict):
+            raise ProvenanceError(f"{label} handoff receipt has an invalid file row")
+        path = row.get("path")
+        if (
+            not isinstance(path, str)
+            or not path
+            or "/" in path
+            or "\\" in path
+            or path in records
+        ):
+            raise ProvenanceError(f"{label} handoff receipt has an invalid or duplicate file path")
+        sha = row.get("sha256")
+        size = row.get("size")
+        if not isinstance(sha, str) or SHA256.fullmatch(sha) is None:
+            raise ProvenanceError(f"{label} handoff receipt has an invalid file digest")
+        if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
+            raise ProvenanceError(f"{label} handoff receipt has an invalid file size")
+        records[path] = (sha, size)
+    return records
+
+
+def _light_desktop_provenance(feed: dict, channel: Channel) -> dict:
+    """Bind the official Light canary feed to its immutable x64 MSIX handoff."""
+    version = feed["desktopVersion"]
+    tag = _tag_for_product_version(version)
+    match = CANARY_TAG.fullmatch(tag) or LEGACY_CANARY_TAG.fullmatch(tag)
+    if match is None:
+        raise ProvenanceError("Official Light canary feed did not resolve to an official canary tag")
+    core = match.group("core")
+    stamp = match.group("stamp")
+    commit, tag_object_sha = _annotated_tag_commit(tag, "canary Light build")
+    release_tag_name = _release_tag_for_build_tag(tag)
+    archive_base = f"{DESKTOP_PUBLIC_BASE}/releases/tag/{quote(tag, safe='')}"
+
+    handoff_url = f"{archive_base}/handoff-light-windows-universal.json"
+    handoff, handoff_headers = _json_url(handoff_url)
+    if (
+        handoff.get("schema") != 1
+        or handoff.get("name") != "light-windows-universal"
+        or handoff.get("tag") != tag
+        or handoff.get("commit") != commit
+    ):
+        raise ProvenanceError("Official Light handoff receipt does not bind the official tag and source commit")
+    bundle_name = f"HermesLight-{version}-win.msixbundle"
+    bundle_files = _light_handoff_files(handoff.get("files"), "Official Light universal")
+    if set(bundle_files) != {bundle_name}:
+        raise ProvenanceError("Official Light universal handoff does not name the feed bundle exactly once")
+    bundle_sha, bundle_size = bundle_files[bundle_name]
+    if feed.get("desktopArtifactSize") != bundle_size:
+        raise ProvenanceError("Official Light feed bundle size differs from its immutable handoff receipt")
+    archive_bundle_url = f"{archive_base}/{quote(bundle_name, safe='')}"
+    _, archive_bundle_headers = _http(archive_bundle_url, method="HEAD")
+    if int(archive_bundle_headers.get("content-length", "0") or 0) != bundle_size:
+        raise ProvenanceError("Official Light feed and immutable tag archive bundle sizes differ")
+    feed_etag = feed.get("desktopArtifactEtag", "")
+    archive_etag = archive_bundle_headers.get("etag", "")
+    if feed_etag and archive_etag and feed_etag != archive_etag:
+        raise ProvenanceError("Official Light feed and immutable tag archive bundle ETags differ")
+
+    arch_url = f"{archive_base}/handoff-light-win32-x64.json"
+    arch_handoff, arch_headers = _json_url(arch_url)
+    if (
+        arch_handoff.get("schema") != 1
+        or arch_handoff.get("name") != "light-win32-x64"
+        or arch_handoff.get("tag") != tag
+        or arch_handoff.get("commit") != commit
+    ):
+        raise ProvenanceError("Official Light x64 handoff receipt does not bind the official tag and source commit")
+    arch_files = _light_handoff_files(arch_handoff.get("files"), "Official Light x64")
+    msix_names = [path for path in arch_files if LIGHT_ARCH_MSIX.fullmatch(path)]
+    if len(msix_names) != 1:
+        raise ProvenanceError("Official Light x64 handoff does not name one x64 MSIX")
+    msix_name = msix_names[0]
+    msix_match = LIGHT_ARCH_MSIX.fullmatch(msix_name)
+    assert msix_match is not None
+    if msix_match.group("core") != core or msix_match.group("stamp") != f"canary.{stamp}":
+        raise ProvenanceError("Official Light x64 MSIX name does not match the admitted canary tag")
+    if set(arch_files) != {msix_name, LIGHT_METADATA_NAME}:
+        raise ProvenanceError("Official Light x64 handoff carries unexpected artifacts")
+    msix_sha, msix_size = arch_files[msix_name]
+    metadata_sha, metadata_size = arch_files[LIGHT_METADATA_NAME]
+    metadata_url = f"{archive_base}/{LIGHT_METADATA_NAME}"
+    metadata_raw, metadata_headers = _http(metadata_url)
+    if (
+        len(metadata_raw) != metadata_size
+        or hashlib.sha256(metadata_raw).hexdigest() != metadata_sha
+    ):
+        raise ProvenanceError("Official Light x64 metadata does not match its immutable handoff receipt")
+    try:
+        metadata = json.loads(metadata_raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ProvenanceError("Official Light x64 metadata is not valid JSON") from exc
+    expected_metadata = {
+        "commit": commit,
+        "tag": tag,
+        "identity": channel.product_identity,
+        "applicationId": "HermesLightCanary",
+        "publisher": feed.get("desktopPublisher"),
+        "platform": "windows",
+        "arch": "x64",
+        "version": version,
+        "executableVersion": version,
+    }
+    if not isinstance(metadata, dict) or any(metadata.get(key) != value for key, value in expected_metadata.items()):
+        raise ProvenanceError("Official Light x64 metadata does not match the feed, tag, and publisher")
+    msix_url = f"{archive_base}/{quote(msix_name, safe='')}"
+    _, msix_headers = _http(msix_url, method="HEAD")
+    if int(msix_headers.get("content-length", "0") or 0) != msix_size:
+        raise ProvenanceError("Official Light x64 MSIX size differs from its immutable handoff receipt")
+    return {
+        **feed,
+        "desktopTag": tag,
+        "desktopReleaseTag": release_tag_name,
+        "desktopSourceTag": release_tag_name,
+        "desktopCommit": commit,
+        "desktopTagObject": tag_object_sha,
+        "desktopClaimTag": "",
+        "desktopClaimObject": "",
+        "desktopArtifactUrl": msix_url,
+        "desktopArtifactSha256": msix_sha,
+        "desktopArtifactSize": msix_size,
+        "desktopArtifactArchiveUrl": msix_url,
+        "desktopArtifactEtag": msix_headers.get("etag", ""),
+        "desktopArtifactLastModified": msix_headers.get("last-modified", ""),
+        "desktopBundleUrl": archive_bundle_url,
+        "desktopBundleSha256": bundle_sha,
+        "desktopBundleSize": bundle_size,
+        "desktopBundleEtag": archive_bundle_headers.get("etag", ""),
+        "desktopHandoffUrl": handoff_url,
+        "desktopHandoffSha256": hashlib.sha256(_canonical_json(handoff)).hexdigest(),
+        "desktopHandoffEtag": handoff_headers.get("etag", ""),
+        "desktopHandoffLastModified": handoff_headers.get("last-modified", ""),
+        "desktopArchHandoffUrl": arch_url,
+        "desktopArchHandoffSha256": hashlib.sha256(_canonical_json(arch_handoff)).hexdigest(),
+        "desktopArchHandoffEtag": arch_headers.get("etag", ""),
+        "desktopArchHandoffLastModified": arch_headers.get("last-modified", ""),
+        "desktopMetadataUrl": metadata_url,
+        "desktopMetadataSha256": metadata_sha,
+        "desktopMetadataEtag": metadata_headers.get("etag", ""),
+        "desktopMetadataLastModified": metadata_headers.get("last-modified", ""),
+        "desktopSourceUrl": channel.feed_url,
+        "upstreamTagUrl": f"https://github.com/{UPSTREAM}/tree/{quote(release_tag_name, safe='')}",
+    }
+
+
 def _desktop_provenance(feed: dict, channel: Channel = CHANNELS[DEFAULT_CHANNEL]) -> dict:
+    if channel.name == "canary":
+        return _light_desktop_provenance(feed, channel)
     if channel.name == "stable":
         tag = feed.get("desktopBuildTag", "")
         if not STABLE_BUILD_TAG.fullmatch(tag or ""):
@@ -752,13 +927,13 @@ def _condition_input_paths(root):
 
 
 def conditions_descriptor(
-    commit: str, desktop_tag: str = "", desktop_version: str = "", root=None
+    commit: str, desktop_tag: str = "", desktop_version: str = "", root=None, *, channel_name: str = "stable"
 ) -> dict:
     root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
     files = {relative: hashlib.sha256(path.read_bytes()).hexdigest() for relative, path in _condition_input_paths(root)}
     desktop_version_key(desktop_version)
     bundle_env = os.environ.get("HERMES_BUNDLE_ENV_JSON", "")
-    return {
+    descriptor = {
         "schema": 2,
         "channel": "desktop-release",
         "upstream": UPSTREAM,
@@ -777,13 +952,20 @@ def conditions_descriptor(
         "bundleEnvSha256": hashlib.sha256(bundle_env.encode("utf-8")).hexdigest(),
         "bucketInputs": files,
     }
+    if channel_name == "canary":
+        # Canary extracts the official Light MSIX instead of building Electron
+        # from source via the Desktop builder.
+        descriptor["buildMode"] = "official-light-msix"
+        descriptor["builderArgs"] = []
+        descriptor["sourceArtifact"] = "HermesLight-<core>_<stamp>-win-x64.msix"
+    return descriptor
 
 
 def conditions_fingerprint(
-    commit: str, desktop_tag: str = "", desktop_version: str = "", root=None
+    commit: str, desktop_tag: str = "", desktop_version: str = "", root=None, *, channel_name: str = "stable"
 ) -> str:
     return hashlib.sha256(
-        _canonical_json(conditions_descriptor(commit, desktop_tag, desktop_version, root))
+        _canonical_json(conditions_descriptor(commit, desktop_tag, desktop_version, root, channel_name=channel_name))
     ).hexdigest()
 
 
@@ -838,6 +1020,7 @@ def _plan_desktop(channel: Channel = CHANNELS[DEFAULT_CHANNEL]) -> None:
         provenance["desktopCommit"],
         provenance["desktopSourceTag"],
         desktop_version=desktop_version,
+        channel_name=channel.name,
     )
     pointer_version = (
         pointer.get("version")

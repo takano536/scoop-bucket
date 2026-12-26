@@ -5,11 +5,15 @@
 - Hermes LightのDesktop-release detectorは、既定で公式R2 AppInstaller stable feed
   `https://hermes-assets.nousresearch.com/releases/win32/stable/stable.appinstaller`。
   `workflow_dispatch`でchannelに`canary`を明示した場合だけ
-  `https://hermes-assets.nousresearch.com/releases/win32/canary/canary.appinstaller`
-  を使う。`MainBundle/@Version`、package URL/HEAD、R2
-  `handoff-windows-universal.json`、`metadata-windows-x64.json`、channelのimmutable
-  build tag/release tagを突き合わせ、published Desktop product versionからexact source
-  commitを決める。stableのbuildはupstreamのrelease claim ref（`rc.<N>-vX.Y.Z`）とその
+  `https://hermes-assets.nousresearch.com/releases/win32/light/canary/canary.appinstaller`
+  を使う。`MainBundle/@Version`、package URL/HEAD、R2 handoff、tag metadata、channelの
+  immutable build tag/release tagを突き合わせ、published Desktop product versionからexact
+  source commitを決める。stableは`handoff-windows-universal.json`と
+  `metadata-windows-x64.json`（identity `NousResearch.HermesBundled`）を検証する。
+  canaryは公式Light feedの`MainBundle/@Name`=`NousResearch.HermesLightCanary`とPublisherを
+  確認し、`handoff-light-windows-universal.json`（bundleのみ）と
+  `handoff-light-win32-x64.json`（x64 MSIXと`light-metadata-windows-x64.json`のみ）を検証する。
+  stableのbuildはupstreamのrelease claim ref（`rc.<N>-vX.Y.Z`）とその
   annotated tag objectを要求されるため、release tag（`vX.Y.Z`）を`--tag`に、claimを
   `RELEASE_CLAIM_TAG`/`RELEASE_CLAIM_OBJECT`に渡す。
 - agentのGitHub Release、通常の`main` commit、commit-only R2 build、draftだけのtag、
@@ -18,7 +22,9 @@
 - sourceのLight identity/managed builderをexact commitで検査し、非対応なら理由付き
   skip（exit 0）とする。skipではcurrent manifestを変更せず、mainへfallbackしない。
 - 配布物は追従中channelの公式sourceから作る**unofficial Light build**である。upstreamの
-  channelとbucket distributionの非公式性を同一視しない。
+  channelとbucket distributionの非公式性を同一視しない。canaryは公式Light x64 MSIXを
+  展開して再梱包し（Electronの自前ビルドなし）、Scoopが更新を所有するよう
+  `updateMechanism`を`external`へ正規化する。stableはexact sourceからLightをビルドする。
 - upstream canary claim/build tagはcanonicalな
   `canary.<YYYYMMDD>T<HHMMSS>Z-v<X.Y.Z>`であり、移行期間は旧形式
   `v<X.Y.Z>+canary.<YYYYMMDD>T<HHMMSS>Z`も解決対象とする。`hermes-desktop-light.py`が
@@ -60,6 +66,39 @@ Release/tagとartifact名は`hermes-desktop-light/`名前空間を共有し、ve
   実機でのcanary→stable移行。これらはmainへの反映後にworkflowが実行する。完了まで
   「検証済み」とは扱わない。
 
+## 公式Light canary MSIX展開（2026-12-26観測）
+
+公式Light canary feedは
+`https://hermes-assets.nousresearch.com/releases/win32/light/canary/canary.appinstaller`、
+`Version=26.1226.6.4437`、`MainBundle/@Name=NousResearch.HermesLightCanary`、
+`MainBundle/@Publisher=CN=Nous Research Inc., O=Nous Research Inc., L=Austin, S=Texas, C=US`、
+bundleは`HermesLight-26.1226.6.4437-win.msixbundle`（494877711 bytes、SHA256
+`960faccf48586bf53f2e156d0cf31beaa868b73ab5f7e9c526b26a26731ba3d8`）。version
+timestampからcanonical tag `canary.20261226T064437Z-v1.1.1`（commit
+`fa0f875fe45618a224f0d054f6bc36d11fd7a989`）を一意に解決した。
+`handoff-light-windows-universal.json`はbundleだけを、
+`handoff-light-win32-x64.json`はx64 MSIX
+`HermesLight-1.1.1_canary.20261226T064437Z-win-x64.msix`（248580726 bytes、SHA256
+`c12fb386b0eba025e272e223849468a42205d324bef7896c22b872a39aa41860`）と
+`light-metadata-windows-x64.json`（402 bytes、SHA256
+`66a2503f6223ab472b881aced6369a10ee5127db86158c2b0720e4159032b09b`）だけを列挙する。
+x64 MSIXを実際に展開すると`app/`に`hermes-light-canary.exe`、`resources/app.asar`、
+`resources/install-stamp.json`があり、stampは`payload=light`、`updateMechanism=app-installer`、
+`tag=canary.20261226T064437Z-v1.1.1`。main chunk
+`resources/app.asar.unpacked/dist/electron-chunk-chunk-6VR366A7.mjs`にも同じstampが
+コンパイルされていた（`updateMechanism:"app-installer"`）。公式`app.asar`はASAR
+integrityの対象なので書き換えない。Scoop所有へ切り替えるため、
+`resources/install-stamp.json`と該当chunkの`updateMechanism`だけを`external`へ書き換え、
+他フィールドとchunkのバイト長は維持する。notice/license gateは従来どおりlicenseと
+第三者通知をルートへ追加する。
+
+Linux上の`plan`は上記feed/handoffから`version=v1.1.1+canary.20261226T064437Z`、
+`desktop_artifact_url=.../releases/tag/canary.20261226T064437Z-v1.1.1/HermesLight-1.1.1_canary.20261226T064437Z-win-x64.msix`、
+`desktop_artifact_sha256=c12fb...`を出力した。Windows runnerのPR検証では、build
+（公式MSIX取得・展開・stamp正規化・bundle graph・notices生成・native smoke）と
+acceptance（Scoop install・remote gateway接続・acceptance）が成功し、publishはPRのため
+skipされた。main向けpublishと公開後のアプリ内更新チェックは未検証である。
+
 ## 実際に観測した公式canary publication
 
 調査時点のfeedは`Version=26.1009.7.410`、package URL
@@ -100,9 +139,11 @@ outputする。追従channelはplan outputとしてbuild/publishへ渡し、mani
 build/acceptanceを起動せず、manifestを維持する。
 
 対象がある場合だけ`build`と`acceptance`がWindows runnerで動き、exact canary tag/source
-からLight build、license/notice gate、native smoke、remote gateway/Scoop acceptanceを実施
-する。ここで作るのはbucketによるunofficial Light buildであり、upstream sourceがcanary/
-pre-releaseであることとは別である。`publish`は`HERMES_DESKTOP_LIGHT_DEV_RELEASE_ENABLED`、
+からcanaryは公式Light x64 MSIXの展開・再梱包（`desktop.py --prepare-only`で監査用
+toolchainのみ準備）、stableはLight buildを実行し、license/notice gate、native smoke、
+remote gateway/Scoop acceptanceを実施する。ここで作るのはbucketによるunofficial Light
+packagingであり、upstream sourceがcanary/pre-releaseであることとは別である。`publish`は
+`HERMES_DESKTOP_LIGHT_DEV_RELEASE_ENABLED`、
 scheduleまたはdispatch、`refs/heads/main`、verified build/acceptanceをすべて満たす場合だけ
 実行する。PRとこの変更のbranchではpublishしない。既存Releaseのassetを上書きせず、公開URL
 SHA256検証後にのみmanifest/READMEをwrite backする。既存のdraftを新しいbytesで再利用する場合は、

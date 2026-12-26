@@ -238,10 +238,20 @@ try {
 }
 const shippedNames = [...shippedJs.keys()].sort()
 const exactProduct = path.join(app, 'dist')
-const reconstructed = normalizedScripts(await outputFiles(exactProduct))
-const reconstructedNames = [...reconstructed.keys()].sort()
 const equivalenceLimitations = []
-if (JSON.stringify(shippedNames) !== JSON.stringify(reconstructedNames)) {
+let reconstructed = new Map()
+let hasSourceProduct = true
+try {
+  reconstructed = normalizedScripts(await outputFiles(exactProduct))
+} catch (error) {
+  if (error?.code !== 'ENOENT') throw error
+  hasSourceProduct = false
+  equivalenceLimitations.push(
+    'Source product dist is unavailable (official package extraction); shipped scripts were not compared to a source build',
+  )
+}
+const reconstructedNames = [...reconstructed.keys()].sort()
+if (hasSourceProduct && JSON.stringify(shippedNames) !== JSON.stringify(reconstructedNames)) {
   const reconstructedSet = new Set(reconstructedNames)
   const shippedSet = new Set(shippedNames)
   const missing = shippedNames.filter((name) => !reconstructedSet.has(name)).slice(0, 12)
@@ -250,10 +260,12 @@ if (JSON.stringify(shippedNames) !== JSON.stringify(reconstructedNames)) {
     `Shipped/product script sets differ: shipped=${shippedNames.length} reconstructed=${reconstructedNames.length} missing=${missing.join(',')} extra=${extra.join(',')}`,
   )
 }
-for (const name of shippedNames) {
-  if (!reconstructed.has(name)) continue
-  if (stripSourceMapLine(shippedJs.get(name)) !== stripSourceMapLine(reconstructed.get(name))) {
-    equivalenceLimitations.push(`Shipped/product script bytes differ: dist/${name}`)
+if (hasSourceProduct) {
+  for (const name of shippedNames) {
+    if (!reconstructed.has(name)) continue
+    if (stripSourceMapLine(shippedJs.get(name)) !== stripSourceMapLine(reconstructed.get(name))) {
+      equivalenceLimitations.push(`Shipped/product script bytes differ: dist/${name}`)
+    }
   }
 }
 

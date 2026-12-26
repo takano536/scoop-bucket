@@ -107,21 +107,25 @@ Latest Releaseや他アプリの公開順には依存しません。
 | パッケージ | 追従先 |
 | --- | --- |
 | `hermes-desktop-light` | 公式Desktop Windows **stable** feed |
-| `hermes-desktop-light-canary` | 公式Desktop Windows **canary** feed |
+| `hermes-desktop-light-canary` | 公式Desktop Light Windows **canary** feed |
 
-どちらも同じunofficial remote-only Lightビルド（ローカルのPython/agentを含まない）で、
-異なるのは追従するupstream channelだけ。Release/tagは`hermes-desktop-light/`名前空間を
-共有し、versionがchannelを表す。shortcut名とmanifest/pointerは別なので2つを同時に
-インストールできる。
+どちらも同じunofficial remote-only Lightパッケージ（ローカルのPython/agentを含まない）で、
+異なるのは追従するupstream channelと用意方法。stableはexact sourceからLightをビルドし、
+canaryは公式Light x64 MSIXを展開して再梱包する（Electronの自前ビルドなし）。Release/tagは
+`hermes-desktop-light/`名前空間を共有し、versionがchannelを表す。shortcut名とmanifest/pointerは
+別なので2つを同時にインストールできる。
 
 それぞれのworkflow（[caller](.github/workflows/hermes-desktop-light.yml) /
 [release train](.github/workflows/hermes-desktop-light-release.yml)）は4時間ごとに両channelを
 計画し、Desktop releaseに対応するexact source commitを決める。feedの4要素product version、
-MSIX URL/HEAD、MSIX URIが指すimmutable build tag archive、upstream annotated claim tag
-（`rc.<N>-vX.Y.Z`）とrelease tag、R2のimmutable handoff/metadataを突き合わせる。
-agent-only GitHub Release、main commit、commit-only build、draftだけのtag、同じpublished
-buildの再観測は更新を起こさない。`hermes-desktop-light`はstable feedを既定とし、
-`hermes-desktop-light-canary`はcanary feedを追従する。
+MSIX URL/HEAD、MSIX URIが指すimmutable build tag archive、upstream annotated tag、R2の
+immutable handoff/metadataを突き合わせる。stableは`HermesBundled` identity、
+`handoff-windows-universal.json`と`metadata-windows-x64.json`。canaryは
+`HermesLightCanary` identity、bundleのみの`handoff-light-windows-universal.json`と
+x64 MSIX＋metadataだけの`handoff-light-win32-x64.json`を検証し、公式x64 MSIXを
+Scoop payloadへ展開する。agent-only GitHub Release、main commit、commit-only build、draftだけの
+tag、同じpublished buildの再観測は更新を起こさない。`hermes-desktop-light`はstable feedを既定とし、
+`hermes-desktop-light-canary`は公式Light canary feedを追従する。
 
 source commitのLight contractが無い場合は理由付きで成功skipし、現在のmanifestを保持する。
 API障害やtag/handoff provenance不明はunsupportedとは区別して失敗する。upstream sourceの
