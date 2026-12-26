@@ -63,7 +63,7 @@ Desktop-release detectorとして読む。
 | パッケージ | feed |
 | --- | --- |
 | `hermes-desktop-light` | `https://hermes-assets.nousresearch.com/releases/win32/stable/stable.appinstaller` |
-| `hermes-desktop-light-canary` | `https://hermes-assets.nousresearch.com/releases/win32/canary/canary.appinstaller` |
+| `hermes-desktop-light-canary` | `https://hermes-assets.nousresearch.com/releases/win32/light/canary/canary.appinstaller` |
 
 両パッケージは同じunofficial Light payload（ローカルのPython/agentを含まない）で、
 異なるのは追従するupstream channelだけである。Release/tagは`hermes-desktop-light/`の
@@ -78,29 +78,38 @@ Windows packageのHEAD size/ETagを記録する。commit-onlyの`releases/commit
 agent-only GitHub Release、通常のmain進行、draftだけのタグ、同じfeedの再観測はDesktop
 releaseではない。
 
-channelごとにimmutableなbuild tagの求め方が違う。canary feedはmutableなchannel
-ディレクトリから配信されるため、feed versionのcanary timestamp（例:
+channelごとにimmutableなbuild tagの求め方が違う。canary feedは公式Lightのmutableな
+channelディレクトリから配信されるため、feed versionのcanary timestamp（例:
 `26.1009.7.410`）をupstream tags APIでcanonicalな
 `canary.20261009T070410Z-v0.21.6`または旧形式のtagのいずれかとして一意に検索する。
 このcanonical tagを`hermes-desktop-light.py`がversion identity
-`v0.21.6+canary.20261009T070410Z`へ正規化する。stable feedはMSIX URIが`releases/tag/<build tag>/HermesBundled-<version>-win.msixbundle`
+`v0.21.6+canary.20261009T070410Z`へ正規化する。canary feedの`MainBundle/@Name`が
+`NousResearch.HermesLightCanary`、MSIX URIが
+`releases/win32/light/canary/HermesLight-<version>-win.msixbundle`であることを確認する。
+R2のimmutableな`releases/tag/<tag>/handoff-light-windows-universal.json`はfeed bundle
+だけを、`handoff-light-win32-x64.json`はx64 MSIXと`light-metadata-windows-x64.json`だけ
+を列挙することを必須とし、サイズ・SHA256・metadataのcommit/tag/identity/publisher/
+version/archをfeedと完全commitへ結び付ける。bucketが展開して使う実体はbundleではなく
+x64 MSIXであり、feedのbundle URL/SHA256も記録する。
+
+stable feedはMSIX URIが`releases/tag/<build tag>/HermesBundled-<version>-win.msixbundle`
 を直接指すため、そのbuild tagを正本とする。stable build tag（`rc.<N>-vX.Y.Z`または
 `vX.Y.Z`）と、そこから導くrelease tag（`vX.Y.Z`）はどちらもannotated tagとして同じ
-完全commitへ解決することを必須とする。さらにR2のimmutable
+完全commitへ解決することを必須とする。R2のimmutable
 `releases/tag/<tag>/handoff-windows-universal.json`、`metadata-windows-x64.json`、
-tag archive packageを読み、feedのversion/sizeとcommit、channel固有のpackage identity
-（stable=`NousResearch.HermesBundled`、canary=`NousResearch.HermesBundledCanary`）を
-突き合わせる。いずれかを一意に結び付けられないAPI/metadataエラーは、unsupportedとは
-別の失敗（non-zero）である。stableのbuild tagはupstreamのrelease claim ref
-（`rc.<N>-vX.Y.Z`）そのものであり、managed builderはclaim tagとそのannotated tag objectを
-`RELEASE_CLAIM_TAG`/`RELEASE_CLAIM_OBJECT`として要求する。そのためbuildはrelease tag
-（`vX.Y.Z`）を`--tag`に、claim tag/objectを環境変数に渡し、bucket側でclaim refが
-admitted tag objectへ解決することを確認する。claim refを持たないarchive tagは失敗させる。
-handoffはsideload bundle、Store提出用bundle、同一releaseのper-architecture bundle、
-AutoUpdate manifestを持ち得るが、配布対象はuniversalなsideload bundleだけであり、それを
-一意に選べないreceiptや未知のartifactを含むreceiptは失敗とする。公式配布源URL、Desktop
-channel/version、build tag、release tag、upstream commit、package SHA/ETag、bucket-side
-build commitをRelease bodyと`provenance.json`へ記録する。
+tag archive packageを読み、feedのversion/sizeとcommit、package identity
+`NousResearch.HermesBundled`を突き合わせる。いずれかを一意に結び付けられない
+API/metadataエラーは、unsupportedとは別の失敗（non-zero）である。stableのbuild tagは
+upstreamのrelease claim ref（`rc.<N>-vX.Y.Z`）そのものであり、managed builderはclaim tagと
+そのannotated tag objectを`RELEASE_CLAIM_TAG`/`RELEASE_CLAIM_OBJECT`として要求する。
+そのためbuildはrelease tag（`vX.Y.Z`）を`--tag`に、claim tag/objectを環境変数に渡し、
+bucket側でclaim refがadmitted tag objectへ解決することを確認する。claim refを持たない
+archive tagは失敗させる。stableのhandoffはsideload bundle、Store提出用bundle、
+per-architecture bundle、AutoUpdate manifestを持ち得るが、配布対象はuniversalな
+sideload bundleだけであり、それを一意に選べないreceiptや未知のartifactを含むreceiptは
+失敗とする。公式配布源URL、Desktop channel/version、build tag、release tag、
+upstream commit、package SHA/ETag、bucket-side build commitをRelease bodyと
+`provenance.json`へ記録する。
 
 Desktop sourceが`apps/desktop/product-identity.cjs`のLight identityとmanaged builderの
 Light contractを持つかは、Desktop-release detectionの後にexact commitで判定する。
@@ -124,6 +133,14 @@ buildと同じbuild conditionsの再実行は同じversion/tag/assetsを再利�
 build conditionsが変わった場合は同じversionを再配布できないため、新しい上流Desktop
 releaseを待つ。canaryとstableは別のパッケージであり、互いの大小は順序の根拠にしない。
 公開済みassetは上書きしない。
+
+canaryのWindows buildは上流Electronをコンパイルせず、公式feedが指すx64 MSIXを
+immutable handoffのSHA256で検証して展開し、`app/`をScoop payloadとして再梱包する。
+Scoopが更新を所有するため、`resources/install-stamp.json`とElectron main chunkへ
+コンパイル済みの`updateMechanism`を`app-installer`から`external`へ書き換える
+（他フィールドとチャンクのバイト長は維持し、receipt/metadataとruntimeを一致させる）。
+stableは従来どおりexact sourceからLightをビルドする。どちらの成果物もbucketの
+unofficial unsigned ZIPであり、公式MSIXそのものではない。
 
 保持する条件は既存と同じである。exact Windows build、Light payload、MIT license、
 third-party notices、native launch/remote gateway acceptance、artifactと公開URLのSHA256
