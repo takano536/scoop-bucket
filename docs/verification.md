@@ -159,7 +159,7 @@ bucket-built distributionのbuild、smoke、受入条件、公開ゲート、成
 | bucket-built distributionの更新順 | CI | 該当アプリの契約が定める版形式だけを`Compare-Version`で確認する。 |
 | autoupdate回帰 | Autoupdate validation | 一時fixtureでPowerShellの回帰ケースを実行する。 |
 | live autoupdate | Autoupdate validation | 実URLを取得し、hashと`extract_dir`を確認する。 |
-| 全manifestの実install | Bucket install | PR・pushでは変更されたmanifest、手動では`scope`に従い対象を`bucket/`から選び、Windows runnerで`scoop install`して結果を確認する。 |
+| `scoop install`による実install | Bucket install | PR・pushでは変更されたmanifest、手動では`scope`に従い対象を`bucket/`から選び、Windows runnerで`scoop install`して結果を確認する。 |
 | READMEテスト・生成 | README | Python unittest、生成、`--check`を実行する。 |
 | アプリ固有のbuild・受入・公開 | 各アプリのworkflow | アプリ固有文書の契約とゲートに従う。 |
 
