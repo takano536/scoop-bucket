@@ -1,4 +1,4 @@
-"""Regression tests for the public Scoop install workflow resolver."""
+"""Regression tests for the public workflow writeback target resolver."""
 import json
 import os
 from pathlib import Path
@@ -10,12 +10,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = (
-    (
-        "hermes-desktop-light-scoop-install",
-        ROOT / ".github/workflows/hermes-desktop-light-scoop-install.yml",
-        "resolve-published",
-        "verify-public-scoop-install",
-    ),
     (
         "ci",
         ROOT / ".github/workflows/ci.yml",
@@ -31,7 +25,12 @@ WORKFLOWS = (
 )
 
 
-class ScoopInstallWorkflowTests(unittest.TestCase):
+class WorkflowContractTests(unittest.TestCase):
+    def test_bucket_install_runs_after_hermes_publication(self):
+        workflow = (ROOT / ".github/workflows/bucket-install.yml").read_text(encoding="utf-8")
+        self.assertIn("workflows: [Excavator, Hermes Desktop Light]", workflow)
+        self.assertFalse((ROOT / ".github/workflows/hermes-desktop-light-scoop-install.yml").exists())
+
     def test_resolver_selects_newest_writeback_artifact(self):
         """An API response is not ordered, so the newest channel artifact wins."""
         for workflow_name, workflow_path, start_job, end_job in WORKFLOWS:

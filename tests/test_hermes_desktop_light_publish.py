@@ -130,7 +130,7 @@ def _producer_record(*, version, commit, tag, desktop_version, artifact, digest,
         "payload": "light",
         "updateMechanism": "external",
         "executable": "hermes-light-canary.exe",
-        "smoke": "two native launches; renderer loaded; localStorage retained",
+        "smoke": light.SMOKE_BY_CHANNEL["canary"],
         "nativeChecks": {},
         "notices": {},
         "signing": "unsigned unofficial build",
@@ -153,8 +153,6 @@ class PublishContractTests(unittest.TestCase):
     def _fixture(self, root):
         output = root / "output"
         output.mkdir()
-        acceptance = root / "acceptance"
-        acceptance.mkdir()
         tag = "v0.21.6+canary.20261009T070410Z"
         desktop_version = "26.1009.7.410"
         artifact = output / light.artifact_name(light.APP, self.version)
@@ -195,19 +193,6 @@ class PublishContractTests(unittest.TestCase):
         )
         record["notices"] = notices
         (output / "provenance.json").write_text(json.dumps(record), encoding="utf-8")
-        (acceptance / "acceptance.json").write_text(
-            json.dumps(
-                {
-                    "status": "passed",
-                    "sourceRef": self.commit,
-                    "commit": self.commit,
-                    "bucketPackageVersion": self.version,
-                    "artifact": artifact.name,
-                    "artifactSha256": record["sha256"],
-                }
-            ),
-            encoding="utf-8",
-        )
         live = {
             "desktopVersion": desktop_version,
             "desktopTag": tag,
@@ -237,7 +222,6 @@ class PublishContractTests(unittest.TestCase):
             "CONDITIONS_FINGERPRINT": record["conditionsFingerprint"],
             "LICENSE_SHA256": record["licenseSha256"],
             "GITHUB_REPOSITORY": "example/bucket",
-            "ACCEPTANCE_EVIDENCE": str(root / "acceptance" / "acceptance.json"),
         }
 
     def test_producer_emits_exact_consumer_provenance_shape(self):
@@ -257,6 +241,8 @@ class PublishContractTests(unittest.TestCase):
         self.assertEqual(set(record), producer_keys)
         self.assertIn("desktopTag", producer_keys)
         self.assertNotIn("upstreamTag", producer_keys)
+        self.assertIn(f"$smoke = '{light.SMOKE_CANARY_REPACK}'", source)
+        self.assertIn(f"$smoke = '{light.SMOKE_NATIVE}'", source)
 
     def test_valid_provenance_reaches_release_mutation_after_prevalidation(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -433,7 +419,8 @@ class PublishContractTests(unittest.TestCase):
                     self.assertEqual((endpoint, method), ("repos/example/bucket/releases/42", "PATCH"))
                     self.assertTrue(payload["name"].startswith("Unofficial Hermes Desktop Light"))
                     self.assertIn(record["sha256"], payload["body"])
-                    self.assertIn(record["bucketCommit"], payload["body"])
+                    self.assertIn("scoop update hermes-desktop-light-canary", payload["body"])
+                    self.assertNotIn(record["bucketCommit"], payload["body"])
                     self.assertLess(patch_events[0][0], upload_index)
                 else:
                     self.assertFalse(patch_events)
@@ -506,7 +493,9 @@ class PublishContractTests(unittest.TestCase):
             data["description"],
             "Hermes Desktop Light unofficial remote-only repack of the official Hermes Desktop Light canary MSIX",
         )
-        self.assertIn("repack of the officially published Hermes Desktop canary Light MSIX", data["notes"])
+        self.assertIn("repack of the official Hermes Desktop canary Light MSIX", data["notes"])
+        self.assertIn("No local Python or agent is bundled", data["notes"])
+        self.assertNotIn("upstream source channel", data["notes"])
 
     def test_release_pointer_records_both_upstream_and_bucket_identity(self):
         pointer = light.release_pointer(

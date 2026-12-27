@@ -87,13 +87,20 @@ jobs:
         with:
           repository: NousResearch/hermes-agent
           ref: ${{ needs.plan.outputs.ref }}
-          fetch-depth: 0
+          fetch-depth: ${{ needs.plan.outputs.upstream_channel == 'stable' && 0 || 1 }}
           path: upstream
           persist-credentials: false
+      - name: Fetch the admitted canary source tag
+        if: needs.plan.outputs.upstream_channel == 'canary'
+        shell: bash
+        working-directory: upstream
+        env:
+          UPSTREAM_SOURCE_TAG: ${{ needs.plan.outputs.upstream_source_tag }}
+        run: git fetch --no-tags --depth=1 origin "+refs/tags/${UPSTREAM_SOURCE_TAG}:refs/tags/${UPSTREAM_SOURCE_TAG}"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
-      - name: Build or extract and smoke-test pinned Desktop release source
+      - name: Build or repack the admitted Desktop release payload
         shell: pwsh
         env:
           SOURCE_REF: ${{ needs.plan.outputs.ref }}
@@ -122,7 +129,7 @@ jobs:
 
   acceptance:
     needs: [plan, build]
-    if: needs.plan.outputs.build == 'true'
+    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.upstream_channel == 'stable'
     runs-on: windows-2025
     timeout-minutes: 90
     steps:
@@ -178,7 +185,11 @@ jobs:
   publish:
     needs: [plan, build, acceptance]
     if: >-
+      always() &&
+      needs.plan.result == 'success' &&
       needs.plan.outputs.build == 'true' &&
+      needs.build.result == 'success' &&
+      (needs.acceptance.result == 'success' || (needs.plan.outputs.upstream_channel == 'canary' && needs.acceptance.result == 'skipped')) &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
       github.ref == 'refs/heads/main' &&
       vars.HERMES_DESKTOP_LIGHT_DEV_RELEASE_ENABLED == 'true'
@@ -199,6 +210,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name hermes-desktop-light-${{ inputs.channel }}-windows-x64 --dir output
       - name: Download this run's passed Windows acceptance evidence
+        if: needs.plan.outputs.upstream_channel == 'stable'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name hermes-desktop-light-${{ inputs.channel }}-windows-acceptance --dir acceptance
@@ -217,7 +229,7 @@ jobs:
           DESKTOP_FEED_URL: ${{ needs.plan.outputs.desktop_feed_url }}
           CONDITIONS_FINGERPRINT: ${{ needs.plan.outputs.conditions_fingerprint }}
           LICENSE_SHA256: ${{ needs.plan.outputs.license_sha }}
-          ACCEPTANCE_EVIDENCE: acceptance/acceptance.json
+          ACCEPTANCE_EVIDENCE: ${{ needs.plan.outputs.upstream_channel == 'stable' && 'acceptance/acceptance.json' || '' }}
         run: python3 scripts/hermes-desktop-light.py publish
       - name: Record exact written-back commit
         shell: bash

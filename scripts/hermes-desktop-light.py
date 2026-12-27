@@ -64,6 +64,9 @@ LIGHT_METADATA_NAME = "light-metadata-windows-x64.json"
 STABLE_BUILD_TAG = re.compile(r"^(?:rc\.[1-9]\d*-)?v\d+\.\d+\.\d+$")
 FULL_SHA = re.compile(r"^[a-f0-9]{40}$")
 SHA256 = re.compile(r"^[a-f0-9]{64}$")
+SMOKE_NATIVE = "two native launches; renderer loaded; localStorage retained"
+SMOKE_CANARY_REPACK = "static MSIX repack validation; no native launch"
+SMOKE_BY_CHANNEL = {"stable": SMOKE_NATIVE, "canary": SMOKE_CANARY_REPACK}
 # The sideload receipt also carries the per-architecture bundles the universal
 # one is built from; this bucket publishes only the universal bundle.
 PER_ARCH_BUNDLE = re.compile(r"^HermesBundled-.+-win-(?:x64|arm64)\.msixbundle$")
@@ -235,14 +238,13 @@ def manifest(
         },
         "notes": (
             (
-                "Unofficial unsigned x64 Light repack of the officially published Hermes Desktop "
+                "Unofficial unsigned x64 Light repack of the official Hermes Desktop "
                 f"{channel.name} Light MSIX. "
                 if channel.name == "canary"
-                else "Unofficial unsigned x64 Light build based on the officially published Hermes Desktop "
+                else "Unofficial unsigned x64 Light build from the official Hermes Desktop "
                 f"{channel.name} source. "
             )
-            + "The upstream source channel and this bucket's unofficial Light distribution "
-            "are separate; no local Python or agent is bundled. Connect to an existing Hermes gateway."
+            + "No local Python or agent is bundled; connect to an existing Hermes gateway."
         ),
     }
 
@@ -319,24 +321,16 @@ def _release_notes(
     desktop_version: str,
     channel: Channel = CHANNELS[DEFAULT_CHANNEL],
 ) -> str:
+    app = app_for(channel)
     return (
-        f"Unofficial Hermes Desktop Light {channel.name} package for officially published Desktop {desktop_version}.\n\n"
-        f"Official Desktop distribution source: {live['desktopSourceUrl']}\n"
-        f"Official Desktop channel: `{channel.name}`\n"
-        f"Official Desktop build tag: `{upstream_tag}`\n"
-        f"Official Desktop source tag: `{record.get('desktopSourceTag', upstream_tag)}`\n"
-        f"Upstream commit: `{source_ref}`\n"
-        f"Bucket build commit: `{record.get('bucketCommit', 'unknown')}`\n"
-        f"Desktop package SHA256: `{live['desktopArtifactSha256']}`\n"
-        f"Light artifact SHA256: `{record['sha256']}`\n\n"
-        + (
-            "This is an unofficial unsigned Light repack of the officially published "
-            f"{channel.name} MSIX; the bucket distribution is not an official Light asset. "
-            if channel.name == "canary"
-            else "This is an unofficial unsigned Light build from the published "
-            f"{channel.name} source; the bucket distribution is not an official Light asset. "
-        )
-        + "It contains no local Python or agent."
+        f"Unofficial unsigned Hermes Desktop Light {channel.name} package for official Desktop {desktop_version}.\n\n"
+        f"- Official Desktop channel: `{channel.name}`\n"
+        f"- Official Desktop build: `{upstream_tag}`\n"
+        f"- Install: `scoop install takano536/{app}`\n"
+        f"- Update: `scoop update {app}`\n"
+        "- This is a bucket distribution, not an official Hermes Desktop release.\n"
+        "- No local Python or agent is bundled; connect to an existing Hermes gateway.\n"
+        f"- SHA256: `{record['sha256']}`"
     )
 
 
@@ -1148,7 +1142,7 @@ def verify_artifact(
         "updateMechanism": "external",
         "artifact": expected_name,
         "executable": upstream.executable,
-        "smoke": "two native launches; renderer loaded; localStorage retained",
+        "smoke": SMOKE_BY_CHANNEL[upstream.name],
     }
     if channel != "desktop-release":
         raise ValueError("Only Desktop-release Light artifacts are publishable")
@@ -1280,7 +1274,11 @@ def _publish_desktop(channel: Channel = CHANNELS[DEFAULT_CHANNEL]) -> None:
 
     root = Path("output")
     record = json.loads((root / "provenance.json").read_text(encoding="utf-8-sig"))
-    verify_acceptance_evidence(record, version, source_ref)
+    # Stable source builds need the native/gateway acceptance suite before
+    # publication. Canary is an official MSIX repack: static build checks,
+    # generic Scoop installation, and autoupdate validation cover its delta.
+    if channel.name == "stable":
+        verify_acceptance_evidence(record, version, source_ref)
     if record.get("licenseSha256") != license_digest:
         raise ValueError("Build license digest does not match the admitted Desktop release commit")
     artifact = verify_artifact(root, record, version, source_ref, expected_conditions=expected_conditions, upstream=channel)
@@ -1381,96 +1379,19 @@ def publish(channel: Channel | None = None) -> None:
     _publish_desktop(channel or channel_for(os.environ.get("UPSTREAM_CHANNEL")))
 
 
-def _published_packages(bucket_root: Path) -> list[tuple[str, Path]]:
-    """List the package/pointer pairs a bucket checkout actually publishes.
-
-    Three layouts are possible: the split bucket (canary and/or stable), and the
-    pre-split bucket whose single `hermes-desktop-light` manifest still points at
-    the legacy pointer path.
-    """
-    candidates = [
-        (APP_BY_CHANNEL["canary"], pointer_path(APP_BY_CHANNEL["canary"])),
-        (APP_BY_CHANNEL["stable"], pointer_path(APP_BY_CHANNEL["stable"])),
-        (APP, Path(f"metadata/{APP}-release.json")),
-    ]
-    return [
-        (app, pointer)
-        for app, pointer in candidates
-        if (bucket_root / "bucket" / f"{app}.json").is_file() and (bucket_root / pointer).is_file()
-    ]
-
-
-def published_expectations(bucket_root: Path, repository: str, app: str | None = None) -> dict:
-    """Derive install expectations from one published bucket checkout.
-
-    Normal publishes rewrite the manifest and release pointer together, so the
-    public verifier reads both from the exact bucket commit Scoop installs
-    instead of carrying hand-copied version, hash, URL, or upstream pins.
-    """
-    if app is None:
-        packages = _published_packages(bucket_root)
-        if not packages:
-            raise ValueError("Published bucket has no Light manifest and release pointer")
-        app, pointer_file = packages[0]
-    else:
-        pointer_file = pointer_path(app)
-    pointer = _read_json(bucket_root / pointer_file)
-    published = _read_json(bucket_root / "bucket" / f"{app}.json")
-    if not isinstance(pointer, dict) or not isinstance(published, dict):
-        raise ValueError("Published bucket has no Light manifest and release pointer")
-    version = pointer.get("version", "")
-    channel = channel_for(pointer.get("upstreamChannel"))
-    expected = manifest(
-        version,
-        repository,
-        pointer.get("sha256", ""),
-        channel=channel,
-        executable=pointer.get("executable", ""),
-    )
-    if pointer.get("releaseTag") != release_tag(APP, version) or pointer.get("artifact") != artifact_name(APP, version):
-        raise ValueError("Published release pointer does not name its own immutable Release asset")
-    for key in ("version", "architecture", "shortcuts"):
-        if published.get(key) != expected[key]:
-            raise ValueError(f"Published manifest {key} disagrees with the release pointer")
-    return {
-        "app": app,
-        "version": version,
-        "sha256": expected["architecture"]["64bit"]["hash"],
-        "url": expected["architecture"]["64bit"]["url"],
-        "upstream_commit": _commit(pointer.get("commit", "")),
-    }
-
-
-
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("plan", "publish", "published-expectations"))
-    parser.add_argument("--bucket-root", type=Path, default=Path("."), help="bucket checkout for published-expectations")
+    parser.add_argument("command", choices=("plan", "publish"))
     parser.add_argument(
         "--channel",
         choices=tuple(CHANNELS),
         default=None,
         help="official Desktop channel to track (default: UPSTREAM_CHANNEL or stable)",
     )
-    parser.add_argument(
-        "--app",
-        choices=(APP_BY_CHANNEL["canary"], APP_BY_CHANNEL["stable"], APP),
-        default=None,
-        help="published package to describe (default: the bucket layout order)",
-    )
     args = parser.parse_args(argv)
     try:
-        if args.command == "published-expectations":
-            output(
-                **published_expectations(
-                    args.bucket_root,
-                    _repository(os.environ["GITHUB_REPOSITORY"]),
-                    app=args.app,
-                )
-            )
-        else:
-            command = {"plan": plan, "publish": publish}[args.command]
-            command(channel_for(args.channel or os.environ.get("UPSTREAM_CHANNEL")))
+        command = {"plan": plan, "publish": publish}[args.command]
+        command(channel_for(args.channel or os.environ.get("UPSTREAM_CHANNEL")))
     except ProvenanceError as exc:
         print(f"::error::{exc}", file=sys.stderr)
         return 2

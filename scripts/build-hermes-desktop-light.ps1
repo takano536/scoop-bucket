@@ -173,8 +173,17 @@ if ("$identityExe.exe" -cne $expectedExe) {
 }
 $exeName = $expectedExe
 $exe = Get-Item (Join-Path $pack $exeName)
-# Use the exact managed Node admitted by upstream preparation.
-& $prepared.node "$root/bucket/scripts/smoke-hermes-desktop-light.cjs" $source $exe.FullName $out
+if ($channel -ceq 'canary') {
+    # The official MSIX is built and tested upstream; validate our repack delta
+    # statically instead of launching Electron again.
+    $smoke = 'static MSIX repack validation; no native launch'
+    $nativeChecks = @{}
+} else {
+    # Use the exact managed Node admitted by upstream preparation.
+    & $prepared.node "$root/bucket/scripts/smoke-hermes-desktop-light.cjs" $source $exe.FullName $out
+    $smoke = 'two native launches; renderer loaded; localStorage retained'
+    $nativeChecks = Get-Content "$out/native-checks.json" -Raw | ConvertFrom-Json
+}
 $name = "hermes-desktop-light-$($env:PACKAGE_VERSION)-windows-x64.zip"
 Compress-Archive -Path "$pack/*" -DestinationPath "$out/$name" -CompressionLevel Optimal
 $receipt = @{
@@ -203,8 +212,8 @@ $receipt = @{
     payload = $stamp.payload
     updateMechanism = $stamp.updateMechanism
     executable = $exe.Name
-    smoke = 'two native launches; renderer loaded; localStorage retained'
-    nativeChecks = Get-Content "$out/native-checks.json" -Raw | ConvertFrom-Json
+    smoke = $smoke
+    nativeChecks = $nativeChecks
     notices = $noticeMetadata
     signing = 'unsigned unofficial build'
     licenseSha256 = $env:LICENSE_SHA256
