@@ -368,7 +368,7 @@ class NoticeTests(unittest.TestCase):
                 'desktopTag': tag, 'desktopVersion': '26.1009.7.410',
                 'payload': 'light', 'updateMechanism': 'external', 'artifact': artifact.name,
                 'executable': executable,
-                'smoke': 'two native launches; renderer loaded; localStorage retained',
+                'smoke': publisher.SMOKE_BY_CHANNEL['canary'],
                 'conditionsFingerprint': conditions, 'notices': metadata,
                 'sha256': hashlib.sha256(artifact.read_bytes()).hexdigest(),
             }

@@ -4,7 +4,8 @@ name: Bucket install
 # Pull Requestとmainへのpushでは、その変更で追加・更新されたアプリだけを対象にする。
 # 削除だけの変更はinstallする対象がないため、削除されたアプリ名をジョブサマリに残す。
 # 手動実行ではscopeでchanged/allを選べる。read-onlyで、manifestは変更しない。
-# Excavatorの自動更新はpushトリガーのワークフローを起動しないため、完了時にworkflow_runでも検証する。
+# Excavator と Hermes Desktop Light の自動更新・公開は push トリガーのワークフローを起動しないため、
+# 完了時に workflow_run でも検証する。
 
 on:
   pull_request:
@@ -29,7 +30,7 @@ on:
           - all
         default: all
   workflow_run:
-    workflows: [Excavator]
+    workflows: [Excavator, Hermes Desktop Light]
     types: [completed]
 
 permissions:
