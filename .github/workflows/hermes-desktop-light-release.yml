@@ -70,7 +70,7 @@ jobs:
 
   build:
     needs: plan
-    if: needs.plan.outputs.build == 'true'
+    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.upstream_channel == 'stable'
     runs-on: windows-2025
     timeout-minutes: 90
     env:
@@ -87,20 +87,13 @@ jobs:
         with:
           repository: NousResearch/hermes-agent
           ref: ${{ needs.plan.outputs.ref }}
-          fetch-depth: ${{ needs.plan.outputs.upstream_channel == 'stable' && 0 || 1 }}
+          fetch-depth: 0
           path: upstream
           persist-credentials: false
-      - name: Fetch the admitted canary source tag
-        if: needs.plan.outputs.upstream_channel == 'canary'
-        shell: bash
-        working-directory: upstream
-        env:
-          UPSTREAM_SOURCE_TAG: ${{ needs.plan.outputs.upstream_source_tag }}
-        run: git fetch --no-tags --depth=1 origin "+refs/tags/${UPSTREAM_SOURCE_TAG}:refs/tags/${UPSTREAM_SOURCE_TAG}"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
-      - name: Build or repack the admitted Desktop release payload
+      - name: Build the admitted stable Desktop release payload
         shell: pwsh
         env:
           SOURCE_REF: ${{ needs.plan.outputs.ref }}
@@ -188,8 +181,10 @@ jobs:
       always() &&
       needs.plan.result == 'success' &&
       needs.plan.outputs.build == 'true' &&
-      needs.build.result == 'success' &&
-      (needs.acceptance.result == 'success' || (needs.plan.outputs.upstream_channel == 'canary' && needs.acceptance.result == 'skipped')) &&
+      (
+        (needs.plan.outputs.upstream_channel == 'stable' && needs.build.result == 'success' && needs.acceptance.result == 'success') ||
+        (needs.plan.outputs.upstream_channel == 'canary' && needs.build.result == 'skipped' && needs.acceptance.result == 'skipped')
+      ) &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
       github.ref == 'refs/heads/main' &&
       vars.HERMES_DESKTOP_LIGHT_DEV_RELEASE_ENABLED == 'true'
@@ -206,6 +201,7 @@ jobs:
           # bot の main への書き込みは deploy key（secret MAIN_PUSH_DEPLOY_KEY）で SSH push する
           ssh-key: ${{ secrets.MAIN_PUSH_DEPLOY_KEY }}
       - name: Download this run's verified artifacts
+        if: needs.plan.outputs.upstream_channel == 'stable'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name hermes-desktop-light-${{ inputs.channel }}-windows-x64 --dir output
@@ -214,7 +210,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name hermes-desktop-light-${{ inputs.channel }}-windows-acceptance --dir acceptance
-      - name: Publish immutable unofficial Light release and update manifest
+      - name: Publish the unofficial Light release or direct canary manifest
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_ENABLED: ${{ vars.HERMES_DESKTOP_LIGHT_DEV_RELEASE_ENABLED }}

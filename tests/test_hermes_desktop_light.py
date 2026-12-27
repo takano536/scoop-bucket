@@ -844,7 +844,7 @@ class LightCanarySourceTests(unittest.TestCase):
     def test_canary_conditions_use_official_light_msix_mode(self):
         tag = self.fixture.provenance["desktopTag"]
         canary = light.conditions_descriptor("a" * 40, tag, "26.1009.7.410", channel_name="canary")
-        self.assertEqual(canary["buildMode"], "official-light-msix")
+        self.assertEqual(canary["buildMode"], "official-light-msix-direct")
         self.assertEqual(canary["builderArgs"], [])
         stable = light.conditions_descriptor("a" * 40, "v0.22.0", "26.1009.7.410")
         self.assertEqual(stable["buildMode"], "tag")

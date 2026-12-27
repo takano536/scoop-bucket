@@ -4,7 +4,7 @@
   "distribution": "unofficial-light",
   "upstreamChannel": "canary",
   "version": "v1.1.1+canary.20261226T205946Z",
-  "sha256": "7ed12151b0a1d0037272712fcbfa1ddea10e3af088f6985bd7e94f14e39bb86f",
+  "sha256": "5c0141de7feb657fd8b8d00d30dc6544df45d46da5bec36471f3d9caddcd23ef",
   "commit": "2b5aa1cc6f53fb1422c080a5df6e24e5a81ad208",
   "shortSha": "2b5aa1c",
   "desktopVersion": "26.1226.20.5946",
@@ -14,10 +14,10 @@
   "desktopFeedLastModified": "Sat, 26 Dec 2026 21:35:06 GMT",
   "desktopArtifactUrl": "https://hermes-assets.nousresearch.com/releases/tag/canary.20261226T205946Z-v1.1.1/HermesLight-1.1.1_canary.20261226T205946Z-win-x64.msix",
   "desktopArtifactSha256": "5c0141de7feb657fd8b8d00d30dc6544df45d46da5bec36471f3d9caddcd23ef",
-  "releaseTag": "hermes-desktop-light/v1.1.1+canary.20261226T205946Z",
-  "artifact": "hermes-desktop-light-v1.1.1+canary.20261226T205946Z-windows-x64.zip",
+  "releaseTag": "",
+  "artifact": "",
   "executable": "hermes-light-canary.exe",
-  "conditionsFingerprint": "ccb11f39c2872db7aba9e2831e83996a83d68e1210379cea5a616507aa5969b4",
-  "bucketCommit": "1034dadc571aad79fde019cc83f6973ee2301b62",
+  "conditionsFingerprint": "c128204fa03051986286c5bc976efe7261ece8ce893c2f93048e063a1deaa4b8",
+  "bucketCommit": "",
   "licenseSha256": "15557f5853f3906298ffc1da1b977def39b65bd7f7c63d6cc3d5161ea5c505e3"
 }

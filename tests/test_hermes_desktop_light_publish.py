@@ -19,6 +19,7 @@ assert spec is not None and spec.loader is not None
 light = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(light)
 
+STABLE = light.CHANNELS["stable"]
 CANARY = light.CHANNELS["canary"]
 
 # GitHub REST "Create a release" / "Update a release" request bodies. The
@@ -103,22 +104,49 @@ class _BytesResponse:
         return self.payload
 
 
-def _producer_record(*, version, commit, tag, desktop_version, artifact, digest, conditions, license_digest):
+def _producer_record(
+    *,
+    version,
+    commit,
+    tag,
+    desktop_version,
+    artifact,
+    digest,
+    conditions,
+    license_digest,
+    upstream_channel="stable",
+    source_tag=None,
+    claim_tag="",
+    claim_object="",
+    desktop_artifact_url=None,
+):
+    channel = light.CHANNELS[upstream_channel]
+    if upstream_channel == "stable":
+        source_tag = source_tag or "v0.22.0"
+        claim_tag = claim_tag or tag
+        claim_object = claim_object or "9" * 40
+        desktop_artifact_url = desktop_artifact_url or (
+            "https://hermes-assets.nousresearch.com/releases/tag/"
+            "rc.3-v0.22.0/HermesBundled-26.1009.7.410-win.msixbundle"
+        )
+    else:
+        source_tag = source_tag or tag
+        desktop_artifact_url = desktop_artifact_url or "https://example.invalid/HermesBundled.msixbundle"
     return {
         "schema": 2,
         "upstream": light.UPSTREAM,
         "sourceRef": commit,
         "commit": commit,
         "desktopTag": tag,
-        "desktopSourceTag": tag,
-        "desktopClaimTag": "",
-        "desktopClaimObject": "",
-        "upstreamChannel": "canary",
+        "desktopSourceTag": source_tag,
+        "desktopClaimTag": claim_tag,
+        "desktopClaimObject": claim_object,
+        "upstreamChannel": upstream_channel,
         "desktopVersion": desktop_version,
-        "desktopFeedUrl": light.CANARY_FEED_URL,
+        "desktopFeedUrl": channel.feed_url,
         "desktopFeedEtag": '"feed-etag"',
         "desktopFeedLastModified": "Fri, 09 Oct 2026 08:04:40 GMT",
-        "desktopArtifactUrl": "https://example.invalid/HermesBundled.msixbundle",
+        "desktopArtifactUrl": desktop_artifact_url,
         "desktopArtifactSha256": "c" * 64,
         "version": version,
         "preview": False,
@@ -129,9 +157,9 @@ def _producer_record(*, version, commit, tag, desktop_version, artifact, digest,
         "sha256": digest,
         "payload": "light",
         "updateMechanism": "external",
-        "executable": "hermes-light-canary.exe",
-        "smoke": light.SMOKE_BY_CHANNEL["canary"],
-        "nativeChecks": {},
+        "executable": channel.executable,
+        "smoke": light.SMOKE_BY_CHANNEL[upstream_channel],
+        "nativeChecks": {} if upstream_channel == "canary" else {"launches": 2},
         "notices": {},
         "signing": "unsigned unofficial build",
         "licenseSha256": license_digest,
@@ -143,7 +171,9 @@ def _producer_record(*, version, commit, tag, desktop_version, artifact, digest,
 
 class PublishContractTests(unittest.TestCase):
     def setUp(self):
-        self.version = "v0.21.6+canary.20261009T070410Z"
+        self.version = "v0.22.0-rc.3"
+        self.tag = "rc.3-v0.22.0"
+        self.source_tag = "v0.22.0"
         self.digest = "a" * 64
         self.commit = "b" * 40
         self.desktop_digest = "c" * 64
@@ -153,11 +183,11 @@ class PublishContractTests(unittest.TestCase):
     def _fixture(self, root):
         output = root / "output"
         output.mkdir()
-        tag = "v0.21.6+canary.20261009T070410Z"
+        tag = self.tag
         desktop_version = "26.1009.7.410"
         artifact = output / light.artifact_name(light.APP, self.version)
         entries = {
-            "hermes-light-canary.exe": b"fixture executable",
+            "Hermes Light.exe": b"fixture executable",
             "resources/app.asar": b"fixture asar",
             "resources/install-stamp.json": json.dumps(
                 {"commit": self.commit, "payload": "light", "updateMechanism": "external"}
@@ -181,31 +211,49 @@ class PublishContractTests(unittest.TestCase):
         }
         notices["thirdParty"]["packages"] = 1
         notices["audit"] = {"status": "complete", "limitations": [], "unresolved": []}
+        digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
         record = _producer_record(
             version=self.version,
             commit=self.commit,
             tag=tag,
             desktop_version=desktop_version,
             artifact=artifact.name,
-            digest=hashlib.sha256(artifact.read_bytes()).hexdigest(),
+            digest=digest,
             conditions=self.conditions,
             license_digest=self.license,
+            upstream_channel="stable",
+            source_tag=self.source_tag,
         )
         record["notices"] = notices
         (output / "provenance.json").write_text(json.dumps(record), encoding="utf-8")
+        acceptance = root / "acceptance"
+        acceptance.mkdir()
+        (acceptance / "acceptance.json").write_text(
+            json.dumps(
+                {
+                    "status": "passed",
+                    "sourceRef": self.commit,
+                    "commit": self.commit,
+                    "bucketPackageVersion": self.version,
+                    "artifact": artifact.name,
+                    "artifactSha256": digest,
+                }
+            ),
+            encoding="utf-8",
+        )
         live = {
             "desktopVersion": desktop_version,
             "desktopTag": tag,
-            "desktopSourceTag": tag,
-            "desktopClaimTag": "",
-            "desktopClaimObject": "",
+            "desktopSourceTag": self.source_tag,
+            "desktopClaimTag": tag,
+            "desktopClaimObject": "9" * 40,
             "desktopCommit": self.commit,
-            "desktopFeedUrl": light.CANARY_FEED_URL,
+            "desktopFeedUrl": STABLE.feed_url,
             "desktopFeedEtag": record["desktopFeedEtag"],
             "desktopFeedLastModified": record["desktopFeedLastModified"],
             "desktopArtifactUrl": record["desktopArtifactUrl"],
             "desktopArtifactSha256": record["desktopArtifactSha256"],
-            "desktopSourceUrl": light.CANARY_FEED_URL,
+            "desktopSourceUrl": STABLE.feed_url,
         }
         return record, live, artifact
 
@@ -231,9 +279,9 @@ class PublishContractTests(unittest.TestCase):
         record = _producer_record(
             version=self.version,
             commit=self.commit,
-            tag="v0.21.6+canary.20261009T070410Z",
+            tag=self.tag,
             desktop_version="26.1009.7.410",
-            artifact="hermes-desktop-light-v0.21.6+canary.20261009T070410Z-windows-x64.zip",
+            artifact=light.artifact_name(light.APP, self.version),
             digest=self.digest,
             conditions=self.conditions,
             license_digest=self.license,
@@ -241,8 +289,8 @@ class PublishContractTests(unittest.TestCase):
         self.assertEqual(set(record), producer_keys)
         self.assertIn("desktopTag", producer_keys)
         self.assertNotIn("upstreamTag", producer_keys)
-        self.assertIn(f"$smoke = '{light.SMOKE_CANARY_REPACK}'", source)
         self.assertIn(f"$smoke = '{light.SMOKE_NATIVE}'", source)
+        self.assertNotIn("repack", source.lower())
 
     def test_valid_provenance_reaches_release_mutation_after_prevalidation(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -265,7 +313,7 @@ class PublishContractTests(unittest.TestCase):
                      patch.object(light, "gh", gh), \
                      patch.object(light, "_writeback", writeback), \
                      patch("urllib.request.urlopen", return_value=response):
-                    light._publish_desktop(CANARY)
+                    light._publish_desktop(STABLE)
             finally:
                 os.chdir(previous)
             release_rows.assert_called_once_with("example/bucket")
@@ -304,7 +352,7 @@ class PublishContractTests(unittest.TestCase):
                      patch.object(light, "gh", gh), \
                      patch.object(light, "_writeback", writeback), \
                      patch("urllib.request.urlopen", return_value=response):
-                    light._publish_desktop(CANARY)
+                    light._publish_desktop(STABLE)
             finally:
                 os.chdir(previous)
             release_rows.assert_called_once_with("example/bucket")
@@ -353,7 +401,7 @@ class PublishContractTests(unittest.TestCase):
                          patch.object(light, "gh", gh), \
                          patch.object(light, "_writeback", writeback):
                         with self.assertRaises(ValueError):
-                            light._publish_desktop(CANARY)
+                            light._publish_desktop(STABLE)
                 finally:
                     os.chdir(previous)
                 release_rows.assert_called_once_with("example/bucket")
@@ -405,7 +453,7 @@ class PublishContractTests(unittest.TestCase):
                          patch.object(light, "gh", gh), \
                          patch.object(light, "_writeback", writeback), \
                          patch("urllib.request.urlopen", return_value=response):
-                        light._publish_desktop(CANARY)
+                        light._publish_desktop(STABLE)
                 finally:
                     os.chdir(previous)
                 upload_index = next(
@@ -419,7 +467,7 @@ class PublishContractTests(unittest.TestCase):
                     self.assertEqual((endpoint, method), ("repos/example/bucket/releases/42", "PATCH"))
                     self.assertTrue(payload["name"].startswith("Unofficial Hermes Desktop Light"))
                     self.assertIn(record["sha256"], payload["body"])
-                    self.assertIn("scoop update hermes-desktop-light-canary", payload["body"])
+                    self.assertIn("scoop update hermes-desktop-light", payload["body"])
                     self.assertNotIn(record["bucketCommit"], payload["body"])
                     self.assertLess(patch_events[0][0], upload_index)
                 else:
@@ -428,7 +476,7 @@ class PublishContractTests(unittest.TestCase):
 
     def test_bound_provenance_mismatch_rejects_before_release_or_writeback(self):
         mismatches = {
-            "tag": lambda record: record.update(desktopTag="v0.21.6+canary.20261009T080410Z"),
+            "tag": lambda record: record.update(desktopTag="rc.4-v0.22.0"),
             "desktop version": lambda record: record.update(desktopVersion="26.1009.7.411"),
             "commit": lambda record: record.update(commit="0" * 40),
             "source ref": lambda record: record.update(sourceRef="1" * 40),
@@ -459,7 +507,7 @@ class PublishContractTests(unittest.TestCase):
                          patch.object(light, "gh", gh), \
                          patch.object(light, "_writeback", writeback):
                         with self.assertRaises(ValueError):
-                            light._publish_desktop(CANARY)
+                            light._publish_desktop(STABLE)
                 finally:
                     os.chdir(previous)
                 release_rows.assert_not_called()
@@ -469,33 +517,90 @@ class PublishContractTests(unittest.TestCase):
                 self.assertFalse((root / "output" / f"{light.APP}.json").exists())
 
     def test_manifest_url_matches_scoop_match_version_substitution_for_both_channels(self):
-        cases = (
-            (light.CHANNELS["canary"], "v0.21.6+canary.20261009T070410Z"),
-            (light.CHANNELS["stable"], "v0.22.0-rc.3"),
+        stable = light.manifest(self.version, "takano536/scoop-bucket", self.digest, channel=STABLE)
+        manifest_url = stable["architecture"]["64bit"]["url"]
+        regenerated_url = stable["autoupdate"]["architecture"]["64bit"]["url"].replace(
+            "$matchVersion", self.version
         )
-        for channel, version in cases:
-            with self.subTest(channel=channel.name):
-                data = light.manifest(version, "takano536/scoop-bucket", self.digest, channel=channel)
-                manifest_url = data["architecture"]["64bit"]["url"]
-                regenerated_url = data["autoupdate"]["architecture"]["64bit"]["url"].replace(
-                    "$matchVersion", version
-                )
-                self.assertEqual(manifest_url, regenerated_url)
-                self.assertNotIn("%2B", manifest_url)
+        self.assertEqual(manifest_url, regenerated_url)
+        self.assertNotIn("%2B", manifest_url)
 
-    def test_manifest_points_to_immutable_unofficial_release_and_pointer(self):
-        data = light.manifest(self.version, "takano536/scoop-bucket", self.digest, channel=CANARY)
+        canary_version = "v0.21.6+canary.20261009T070410Z"
+        canary = light.manifest(canary_version, "takano536/scoop-bucket", self.digest, channel=CANARY)
+        official_url = light._canary_msix_url(canary_version)
+        self.assertEqual(canary["architecture"]["64bit"]["url"], f"{official_url}#/dl.7z")
+        self.assertEqual(canary["architecture"]["64bit"]["hash"], self.digest)
+        pointer_url = canary["checkver"]["url"]
+        self.assertEqual(
+            canary["autoupdate"]["architecture"]["64bit"]["url"],
+            "https://hermes-assets.nousresearch.com/releases/tag/$matchTag/$matchFile#/dl.7z",
+        )
+        self.assertEqual(
+            canary["autoupdate"]["architecture"]["64bit"]["hash"],
+            {"url": pointer_url, "jsonpath": "$.desktopArtifactSha256"},
+        )
+
+    def test_canary_manifest_points_directly_to_the_official_msix_and_pointer(self):
+        canary_version = "v0.21.6+canary.20261009T070410Z"
+        data = light.manifest(canary_version, "takano536/scoop-bucket", self.digest, channel=CANARY)
         self.assertEqual(data["architecture"]["64bit"]["hash"], self.digest)
-        self.assertIn("hermes-desktop-light%2Fv0.21.6+canary.20261009T070410Z", data["architecture"]["64bit"]["url"])
+        self.assertTrue(data["architecture"]["64bit"]["url"].startswith(light._canary_msix_url(canary_version)))
+        self.assertTrue(data["architecture"]["64bit"]["url"].endswith("#/dl.7z"))
+        self.assertNotIn("hermes-desktop-light%2F", data["architecture"]["64bit"]["url"])
+        self.assertEqual(data["extract_dir"], "app")
+        self.assertIn("$stampPath = Join-Path $dir 'resources/install-stamp.json'", data["pre_install"])
+        self.assertTrue(any("updateMechanism" in line for line in data["pre_install"]))
+        self.assertTrue(any("agent-payload" in line for line in data["pre_install"]))
         self.assertEqual(data["shortcuts"], [["hermes-light-canary.exe", "Hermes Desktop Light Canary (Unofficial)"]])
         self.assertIn("metadata/hermes-desktop-light-release.json", data["checkver"]["url"])
         self.assertEqual(
             data["description"],
-            "Hermes Desktop Light unofficial remote-only repack of the official Hermes Desktop Light canary MSIX",
+            "Hermes Desktop Light unofficial remote-only package from the official Hermes Desktop canary MSIX",
         )
-        self.assertIn("repack of the official Hermes Desktop canary Light MSIX", data["notes"])
+        self.assertIn("official Hermes Desktop canary MSIX", data["notes"])
         self.assertIn("No local Python or agent is bundled", data["notes"])
-        self.assertNotIn("upstream source channel", data["notes"])
+        self.assertNotIn("repack", data["notes"].lower())
+
+        pointer = light.release_pointer(
+            version=canary_version,
+            digest=self.digest,
+            commit=self.commit,
+            desktop_version="26.1009.7.410",
+            desktop_tag="canary.20261009T070410Z-v0.21.6",
+            desktop_feed_url=light.CANARY_FEED_URL,
+            desktop_feed_etag='"feed"',
+            desktop_feed_last_modified="Fri, 09 Oct 2026 08:04:40 GMT",
+            desktop_artifact_url=light._canary_msix_url(canary_version),
+            desktop_artifact_sha256=self.digest,
+            conditions_fingerprint=self.conditions,
+            license_sha256=self.license,
+            release_tag_value="",
+            artifact="",
+            channel=CANARY,
+            bucket_commit="",
+        )
+        pointer_json = json.dumps(pointer)
+        match = re.search(data["checkver"]["regex"].replace("(?<", "(?P<"), pointer_json)
+        self.assertIsNotNone(match)
+        assert match is not None
+        self.assertEqual(match.group("version"), canary_version)
+        self.assertEqual(match.group("url"), light._canary_msix_url(canary_version))
+        self.assertEqual(match.group("tag"), "canary.20261009T070410Z-v0.21.6")
+        self.assertEqual(
+            match.group("file"),
+            "HermesLight-0.21.6_canary.20261009T070410Z-win-x64.msix",
+        )
+        regenerated = (
+            data["autoupdate"]["architecture"]["64bit"]["url"]
+            .replace("$matchTag", match.group("tag"))
+            .replace("$matchFile", match.group("file"))
+        )
+        self.assertEqual(data["architecture"]["64bit"]["url"], regenerated)
+        self.assertEqual(
+            json.loads(pointer_json)[data["autoupdate"]["architecture"]["64bit"]["hash"]["jsonpath"].lstrip("$.")],
+            self.digest,
+        )
+        self.assertEqual(match.group("sha"), self.digest)
 
     def test_release_pointer_records_both_upstream_and_bucket_identity(self):
         pointer = light.release_pointer(
@@ -503,8 +608,8 @@ class PublishContractTests(unittest.TestCase):
             digest=self.digest,
             commit=self.commit,
             desktop_version="26.1009.7.410",
-            desktop_tag="v0.21.6+canary.20261009T070410Z",
-            desktop_feed_url=light.CANARY_FEED_URL,
+            desktop_tag=self.tag,
+            desktop_feed_url=STABLE.feed_url,
             desktop_feed_etag='"feed"',
             desktop_feed_last_modified="Fri, 09 Oct 2026 08:04:40 GMT",
             desktop_artifact_url="https://example.invalid/HermesBundled.msixbundle",
@@ -513,10 +618,10 @@ class PublishContractTests(unittest.TestCase):
             license_sha256=self.license,
             release_tag_value=f"{light.APP}/{self.version}",
             artifact=f"{light.APP}-{self.version}-windows-x64.zip",
-            channel=CANARY,
+            channel=STABLE,
         )
         self.assertEqual(pointer["distribution"], "unofficial-light")
-        self.assertEqual(pointer["upstreamChannel"], "canary")
+        self.assertEqual(pointer["upstreamChannel"], "stable")
         self.assertEqual(pointer["desktopVersion"], "26.1009.7.410")
         self.assertEqual(pointer["commit"], self.commit)
         self.assertEqual(pointer["desktopArtifactSha256"], self.desktop_digest)
@@ -540,6 +645,114 @@ class PublishContractTests(unittest.TestCase):
                 release_tag_value="tag",
                 artifact="artifact.zip",
             )
+
+
+class CanaryDirectPublishTests(unittest.TestCase):
+    def setUp(self):
+        self.version = "v0.21.6+canary.20261009T070410Z"
+        self.tag = "canary.20261009T070410Z-v0.21.6"
+        self.commit = "b" * 40
+        self.official_sha = "a" * 64
+        self.conditions = "d" * 64
+        self.license = "e" * 64
+        self.official_url = light._canary_msix_url(self.version)
+
+    def _live(self):
+        return {
+            "desktopVersion": "26.1009.7.410",
+            "desktopTag": self.tag,
+            "desktopSourceTag": self.tag,
+            "desktopClaimTag": "",
+            "desktopClaimObject": "",
+            "desktopCommit": self.commit,
+            "desktopFeedUrl": light.CANARY_FEED_URL,
+            "desktopFeedEtag": '"feed"',
+            "desktopFeedLastModified": "Fri, 09 Oct 2026 08:04:40 GMT",
+            "desktopArtifactUrl": self.official_url,
+            "desktopArtifactSha256": self.official_sha,
+            "desktopSourceUrl": light.CANARY_FEED_URL,
+        }
+
+    def _environment(self):
+        return {
+            "PACKAGE_VERSION": self.version,
+            "SOURCE_REF": self.commit,
+            "UPSTREAM_TAG": self.tag,
+            "UPSTREAM_SOURCE_TAG": self.tag,
+            "UPSTREAM_CLAIM_TAG": "",
+            "UPSTREAM_CLAIM_OBJECT": "",
+            "DESKTOP_VERSION": "26.1009.7.410",
+            "DESKTOP_FEED_URL": light.CANARY_FEED_URL,
+            "CONDITIONS_FINGERPRINT": self.conditions,
+            "LICENSE_SHA256": self.license,
+            "GITHUB_REPOSITORY": "example/bucket",
+        }
+
+    def test_canary_publish_writes_direct_manifest_without_a_bucket_release(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            previous = Path.cwd()
+            os.chdir(root)
+            try:
+                with patch.dict(os.environ, self._environment(), clear=False), \
+                     patch.object(light, "_desktop_feed", return_value={}), \
+                     patch.object(light, "_desktop_provenance", return_value=self._live()), \
+                     patch.object(light, "_release_rows", Mock()) as release_rows, \
+                     patch.object(light, "api", Mock()) as api, \
+                     patch.object(light, "api_write", Mock()) as api_write, \
+                     patch.object(light, "gh", Mock()) as gh, \
+                     patch.object(light, "verify_acceptance_evidence", Mock()) as acceptance, \
+                     patch.object(light, "verify_artifact", Mock()) as artifact_check, \
+                     patch.object(light, "_writeback", Mock()) as writeback:
+                    light._publish_desktop(CANARY)
+            finally:
+                os.chdir(previous)
+            release_rows.assert_not_called()
+            api.assert_not_called()
+            api_write.assert_not_called()
+            gh.assert_not_called()
+            acceptance.assert_not_called()
+            artifact_check.assert_not_called()
+            writeback.assert_called_once()
+            data, pointer, version, repository = writeback.call_args.args
+            app = writeback.call_args.kwargs["app"]
+            self.assertEqual(version, self.version)
+            self.assertEqual(repository, "example/bucket")
+            self.assertEqual(app, "hermes-desktop-light-canary")
+            self.assertEqual(
+                data,
+                light.manifest(
+                    self.version,
+                    "example/bucket",
+                    self.official_sha,
+                    channel=CANARY,
+                    source_url=self.official_url,
+                ),
+            )
+            self.assertEqual(pointer["upstreamChannel"], "canary")
+            self.assertEqual(pointer["sha256"], self.official_sha)
+            self.assertEqual(pointer["desktopArtifactSha256"], self.official_sha)
+            self.assertEqual(pointer["releaseTag"], "")
+            self.assertEqual(pointer["artifact"], "")
+            self.assertEqual(pointer["conditionsFingerprint"], self.conditions)
+            self.assertFalse((root / "output").exists())
+
+    def test_canary_publish_rejects_a_moved_upstream_before_writeback(self):
+        live = self._live()
+        live["desktopVersion"] = "26.1009.7.411"
+        with tempfile.TemporaryDirectory() as scratch:
+            previous = Path.cwd()
+            os.chdir(scratch)
+            try:
+                with patch.dict(os.environ, self._environment(), clear=False), \
+                     patch.object(light, "_desktop_feed", return_value={}), \
+                     patch.object(light, "_desktop_provenance", return_value=live), \
+                     patch.object(light, "_writeback", Mock()) as writeback:
+                    with self.assertRaises(light.ProvenanceError):
+                        light._publish_desktop(CANARY)
+            finally:
+                os.chdir(previous)
+            writeback.assert_not_called()
 
 
 class GitHubReleaseWireContractTests(unittest.TestCase):
@@ -577,10 +790,10 @@ class GitHubReleaseWireContractTests(unittest.TestCase):
                      patch.object(light.subprocess, "check_output", side_effect=fake_check_output), \
                      patch.object(light, "_writeback", Mock()), \
                      patch("urllib.request.urlopen", return_value=response):
-                    light._publish_desktop(CANARY)
+                    light._publish_desktop(STABLE)
             finally:
                 os.chdir(previous)
-        notes = light._release_notes(record, live, record["desktopTag"], record["commit"], record["desktopVersion"], CANARY)
+        notes = light._release_notes(record, live, record["desktopTag"], record["commit"], record["desktopVersion"], STABLE)
         return tag, notes, requests
 
     def test_new_release_create_body_matches_github_schema(self):

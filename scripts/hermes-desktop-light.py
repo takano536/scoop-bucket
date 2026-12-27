@@ -58,6 +58,10 @@ LIGHT_ARCH_MSIX = re.compile(
     r"(?P<stamp>canary\.20\d{6}T\d{6}Z)-win-x64\.msix$"
 )
 LIGHT_METADATA_NAME = "light-metadata-windows-x64.json"
+LIGHT_MSIX_URL = re.compile(
+    r"^https://hermes-assets\.nousresearch\.com/releases/tag/[A-Za-z0-9._%+-]+/"
+    r"HermesLight-[A-Za-z0-9._+-]+-win-x64\.msix$"
+)
 # Stable Desktop bundles are archived under the build tag that produced them.
 # They are cut from a release candidate, so the immutable build tag keeps the
 # ``rc.N-`` prefix while the package metadata names the published release.
@@ -65,8 +69,8 @@ STABLE_BUILD_TAG = re.compile(r"^(?:rc\.[1-9]\d*-)?v\d+\.\d+\.\d+$")
 FULL_SHA = re.compile(r"^[a-f0-9]{40}$")
 SHA256 = re.compile(r"^[a-f0-9]{64}$")
 SMOKE_NATIVE = "two native launches; renderer loaded; localStorage retained"
-SMOKE_CANARY_REPACK = "static MSIX repack validation; no native launch"
-SMOKE_BY_CHANNEL = {"stable": SMOKE_NATIVE, "canary": SMOKE_CANARY_REPACK}
+SMOKE_CANARY = "official MSIX install with pre_install normalization; no native launch"
+SMOKE_BY_CHANNEL = {"stable": SMOKE_NATIVE, "canary": SMOKE_CANARY}
 # The sideload receipt also carries the per-architecture bundles the universal
 # one is built from; this bucket publishes only the universal bundle.
 PER_ARCH_BUNDLE = re.compile(r"^HermesBundled-.+-win-(?:x64|arm64)\.msixbundle$")
@@ -187,6 +191,46 @@ def _download_url(repository: str, tag: str, name: str) -> str:
     return f"https://github.com/{_repository(repository)}/releases/download/{quote(tag, safe='+')}/{name}"
 
 
+def _canary_msix_url(version: str) -> str:
+    match = LEGACY_CANARY_TAG.fullmatch(version)
+    if match is None:
+        raise ValueError("Canary package version is malformed")
+    stamp, core = match["stamp"], match["core"]
+    return (
+        f"{DESKTOP_PUBLIC_BASE}/releases/tag/canary.{stamp}-v{core}/"
+        f"HermesLight-{core}_canary.{stamp}-win-x64.msix"
+    )
+
+
+def _canary_pre_install_script() -> list[str]:
+    # The official Light MSIX is signed for Windows App Installer.  Scoop
+    # extracts it without registering the package, so normalize the update
+    # owner in both places the desktop reads it.  Do not touch app.asar: its
+    # ASAR integrity hash is embedded in the executable.
+    return [
+        "$stampPath = Join-Path $dir 'resources/install-stamp.json'",
+        "$stampText = [IO.File]::ReadAllText($stampPath, [Text.UTF8Encoding]::new($false))",
+        "$stamp = $stampText | ConvertFrom-Json",
+        "if ($stamp.payload -cne 'light' -or $stamp.updateMechanism -cne 'app-installer') { throw 'Unexpected Hermes Desktop Light install stamp' }",
+        "if (Test-Path -LiteralPath (Join-Path $dir 'resources/agent-payload')) { throw 'Hermes Desktop Light unexpectedly contains a local agent' }",
+        "$owners = [regex]::Matches($stampText, '\"updateMechanism\"\\s*:\\s*\"app-installer\"')",
+        "if ($owners.Count -ne 1) { throw 'Hermes Desktop Light install stamp is not unique' }",
+        "$stampText = $stampText.Remove($owners[0].Index, $owners[0].Length).Insert($owners[0].Index, $owners[0].Value.Replace('\"app-installer\"', '\"external\"'))",
+        "[IO.File]::WriteAllText($stampPath, $stampText, [Text.UTF8Encoding]::new($false))",
+        "$literal = 'updateMechanism:\"app-installer\"'",
+        "$replacement = 'updateMechanism:\"external\"' + (' ' * ($literal.Length - 'updateMechanism:\"external\"'.Length))",
+        "$distRoot = Join-Path $dir 'resources/app.asar.unpacked/dist'",
+        "$files = @(Get-ChildItem -LiteralPath $distRoot -Recurse -File | Where-Object { $_.Extension -in '.mjs', '.js' } | Where-Object { [IO.File]::ReadAllText($_.FullName, [Text.UTF8Encoding]::new($false)).Contains($literal) })",
+        "if ($files.Count -ne 1) { throw 'Hermes Desktop Light compiled install stamp is not unique' }",
+        "$chunk = $files[0].FullName",
+        "$text = [IO.File]::ReadAllText($chunk, [Text.UTF8Encoding]::new($false))",
+        "if ([regex]::Matches($text, [regex]::Escape($literal)).Count -ne 1) { throw 'Hermes Desktop Light compiled install stamp is not unique' }",
+        "$rewritten = $text.Replace($literal, $replacement)",
+        "if ($rewritten.Length -ne $text.Length) { throw 'Hermes Desktop Light compiled install stamp rewrite changed the byte length' }",
+        "[IO.File]::WriteAllText($chunk, $rewritten, [Text.UTF8Encoding]::new($false))",
+    ]
+
+
 def manifest(
     version: str,
     repository: str,
@@ -194,14 +238,13 @@ def manifest(
     *,
     channel: Channel = CHANNELS[DEFAULT_CHANNEL],
     executable: str | None = None,
+    source_url: str | None = None,
 ) -> dict:
-    """Return the installable manifest for one immutable unofficial build."""
+    """Return the installable manifest for one immutable unofficial package."""
     light_package_version(version)
     digest = _digest(digest)
     executable = executable or channel.executable
     app = app_for(channel)
-    name = artifact_name(APP, version)
-    tag = release_tag(APP, version)
     pointer = f"https://raw.githubusercontent.com/{_repository(repository)}/main/{pointer_path(app).as_posix()}"
     label = shortcut_label(channel)
     # The Release tag and the Scoop version carry the channel's official build
@@ -212,13 +255,45 @@ def manifest(
         if channel.name == "canary"
         else rf"v{SEMVER}-rc\.[1-9]\d*"
     )
+    if channel.name == "canary":
+        msix_url = source_url or _canary_msix_url(version)
+        if not LIGHT_MSIX_URL.fullmatch(msix_url):
+            raise ValueError("Canary MSIX URL is not an official immutable tag archive artifact")
+        checkver_regex = (
+            rf'"version"\s*:\s*"(?<version>{version_pattern})"'
+            r'[\s\S]*?"desktopArtifactUrl"\s*:\s*"(?<url>https://hermes-assets\.nousresearch\.com/'
+            r'releases/tag/(?<tag>[A-Za-z0-9._%+-]+)/(?<file>HermesLight-[A-Za-z0-9._+-]+-win-x64\.msix))"'
+            r'[\s\S]*?"desktopArtifactSha256"\s*:\s*"(?<sha>[a-f0-9]{64})"'
+        )
+        return {
+            "version": version,
+            "description": "Hermes Desktop Light unofficial remote-only package from the official Hermes Desktop canary MSIX",
+            "homepage": "https://github.com/NousResearch/hermes-agent",
+            "license": "MIT",
+            "architecture": {"64bit": {"url": f"{msix_url}#/dl.7z", "hash": digest}},
+            "extract_dir": "app",
+            "pre_install": _canary_pre_install_script(),
+            "shortcuts": [[executable, label]],
+            "notes": (
+                "Unofficial unsigned x64 Light package from the official Hermes Desktop "
+                f"{channel.name} MSIX. No local Python or agent is bundled; connect to an existing Hermes gateway."
+            ),
+            "checkver": {"url": pointer, "regex": checkver_regex},
+            "autoupdate": {
+                "architecture": {
+                    "64bit": {
+                        "url": "https://hermes-assets.nousresearch.com/releases/tag/$matchTag/$matchFile#/dl.7z",
+                        "hash": {"url": pointer, "jsonpath": "$.desktopArtifactSha256"},
+                    }
+                },
+                "shortcuts": [[executable, label]],
+            },
+        }
+    name = artifact_name(APP, version)
+    tag = release_tag(APP, version)
     return {
         "version": version,
-        "description": (
-            "Hermes Desktop Light unofficial remote-only repack of the official Hermes Desktop Light canary MSIX"
-            if channel.name == "canary"
-            else "Hermes Desktop Light unofficial remote-only build from an official Hermes Desktop stable"
-        ),
+        "description": "Hermes Desktop Light unofficial remote-only build from an official Hermes Desktop stable",
         "homepage": "https://github.com/NousResearch/hermes-agent",
         "license": "MIT",
         "architecture": {"64bit": {"url": _download_url(repository, tag, name), "hash": digest}},
@@ -237,14 +312,8 @@ def manifest(
             "shortcuts": [[executable, label]],
         },
         "notes": (
-            (
-                "Unofficial unsigned x64 Light repack of the official Hermes Desktop "
-                f"{channel.name} Light MSIX. "
-                if channel.name == "canary"
-                else "Unofficial unsigned x64 Light build from the official Hermes Desktop "
-                f"{channel.name} source. "
-            )
-            + "No local Python or agent is bundled; connect to an existing Hermes gateway."
+            "Unofficial unsigned x64 Light build from the official Hermes Desktop "
+            f"{channel.name} source. No local Python or agent is bundled; connect to an existing Hermes gateway."
         ),
     }
 
@@ -957,9 +1026,9 @@ def conditions_descriptor(
         "bucketInputs": files,
     }
     if channel_name == "canary":
-        # Canary extracts the official Light MSIX instead of building Electron
-        # from source via the Desktop builder.
-        descriptor["buildMode"] = "official-light-msix"
+        # Canary installs the official Light MSIX directly; pre_install
+        # normalizes the update owner after Scoop extracts app/.
+        descriptor["buildMode"] = "official-light-msix-direct"
         descriptor["builderArgs"] = []
         descriptor["sourceArtifact"] = "HermesLight-<core>_<stamp>-win-x64.msix"
     return descriptor
@@ -1272,11 +1341,43 @@ def _publish_desktop(channel: Channel = CHANNELS[DEFAULT_CHANNEL]) -> None:
     }.items()):
         raise ProvenanceError("Official Desktop release advanced or changed during the Light build")
 
+    # Canary installs the official upstream MSIX directly.  There is no
+    # bucket-built artifact: the manifest records the immutable official URL
+    # and SHA256, and pre_install normalizes the update owner at install time.
+    if channel.name == "canary":
+        app = app_for(channel)
+        data = manifest(
+            version,
+            repository,
+            live["desktopArtifactSha256"],
+            channel=channel,
+            source_url=live["desktopArtifactUrl"],
+        )
+        pointer = release_pointer(
+            version=version,
+            digest=live["desktopArtifactSha256"],
+            commit=source_ref,
+            desktop_version=desktop_version,
+            desktop_tag=upstream_tag,
+            desktop_feed_url=live["desktopFeedUrl"],
+            desktop_feed_etag=live["desktopFeedEtag"],
+            desktop_feed_last_modified=live["desktopFeedLastModified"],
+            desktop_artifact_url=live["desktopArtifactUrl"],
+            desktop_artifact_sha256=live["desktopArtifactSha256"],
+            conditions_fingerprint=expected_conditions,
+            license_sha256=license_digest,
+            release_tag_value="",
+            artifact="",
+            channel=channel,
+        )
+        _writeback(data, pointer, version, repository, app=app)
+        return
+
     root = Path("output")
     record = json.loads((root / "provenance.json").read_text(encoding="utf-8-sig"))
     # Stable source builds need the native/gateway acceptance suite before
-    # publication. Canary is an official MSIX repack: static build checks,
-    # generic Scoop installation, and autoupdate validation cover its delta.
+    # publication. Canary publishes the official MSIX manifest directly; generic
+    # Scoop installation and autoupdate validation cover the install path.
     if channel.name == "stable":
         verify_acceptance_evidence(record, version, source_ref)
     if record.get("licenseSha256") != license_digest:
