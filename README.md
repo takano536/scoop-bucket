@@ -24,58 +24,40 @@ scoop install takano536/<アプリ名>
 | アプリ | バージョン | 説明 | リンク |
 | --- | --- | --- | --- |
 | [hermes-desktop-light](bucket/hermes-desktop-light.json) | v1.1.1-rc.1 | Hermes Desktop Light unofficial remote-only build from an official Hermes Desktop stable | [github.com/NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) |
-| [hermes-desktop-light-canary](bucket/hermes-desktop-light-canary.json) | v1.1.1+canary.20261226T205946Z | Hermes Desktop Light unofficial remote-only repack of the official Hermes Desktop Light canary MSIX | [github.com/NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) |
+| [hermes-desktop-light-canary](bucket/hermes-desktop-light-canary.json) | v1.1.1+canary.20261226T205946Z | Hermes Desktop Light unofficial remote-only package from the official Hermes Desktop canary MSIX | [github.com/NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) |
 | [meltype](bucket/meltype.json) | 1.8.0 | Japanese input helper for Windows that types Japanese and English without toggling the input mode | [github.com/yksr-melt/Meltype](https://github.com/yksr-melt/Meltype) |
 | [UDEVGothic-NF](bucket/UDEVGothic-NF.json) | 2.2.0 | UDEV Gothic with Nerd Fonts and ligatures (UDEVGothic35NFLG, half-width/full-width ratio 3:5). | [github.com/yuru7/udev-gothic](https://github.com/yuru7/udev-gothic) |
 
 <!-- END GENERATED APPS -->
 
-## 🤖 自動検証
+## ✅ 更新と確認
 
-| Workflow | 確認内容 |
-| --- | --- |
-| [CI](.github/workflows/ci.yml) | PRと`main`で、manifestの形式・命名・バージョン比較・自動更新処理などの共通テストを実行 |
-| [Excavator](.github/workflows/excavator.yml) | 上流の更新を確認し、更新があればmanifestを`main`へ反映 |
-| [Autoupdate validation](.github/workflows/autoupdate.yml) | `checkver`/`autoupdate`が次の版のURLとSHA256を正しく取得できるか、現在のmanifestと一致するかを確認（インストールはしない） |
-| [Bucket install](.github/workflows/bucket-install.yml) | 変更されたmanifestをWindowsで実際に`scoop install`し、導入結果を確認してからuninstall |
-| [Hermes Desktop Light](.github/workflows/hermes-desktop-light.yml) | 公式Desktopの更新を確認し、stableはビルドと起動・gateway受入、canaryは公式MSIXの再梱包と静的チェックを実施。成功したものだけを新しいReleaseとmanifestとして公開 |
-| [README](.github/workflows/readme.yml) | アプリ一覧が最新の生成結果と一致しているかを確認し、差分があれば更新 |
+上流の更新を検出するとmanifestを自動更新します。追加・変更されたmanifestはWindowsで実際に`scoop install`/uninstallし、次の版のURLとSHA256、展開先が正しいかも確認します。
 
-配布物の公開後にも、実際の`scoop install`/uninstallと更新URL・SHA256の検証を行います。
-
-## 📦 配布物のルール
-
-このbucketが配布するアプリは、同じリポジトリのReleasesで配布します。
-
-- 配布ZIPはGitにcommitせず、アプリごとにimmutableなReleaseとして固定する
-- manifestはRelease assetのURLとSHA256を指し、branchやdraftの可変なassetをinstall元にしない
-- 過去のReleaseとZIPは保持し、上書きしない
-- 各Releaseには出典とSHA256を記録した`provenance.json`、ライセンス、第三者通知、非公式ビルドである旨を同梱する
-- 失敗やskipの場合は、現在インストールできる版を変更しない
-
-アプリ固有の配布元・検証内容は[配布ルール](docs/distribution-policy.md)と[検証内容](docs/verification.md)を参照してください。
+Hermes Desktop Lightは、公式Desktopの更新を確認し、stableはビルドと起動・gateway受入、canaryは公式MSIXを直接参照するmanifestの検証を行います。確認内容の詳細は[検証内容](docs/verification.md)、配布物の扱いは[配布ルール](docs/distribution-policy.md)にまとめています。
 
 ## Hermes Desktop Light
 
-公式Hermes DesktopのWindows channelを追従する、unofficial remote-onlyのLightパッケージです。
+公式Hermes DesktopのWindows版をScoopで使うための非公式パッケージです。ローカルのPythonやagentは含まず、既存のHermes gatewayへ接続します。
 
-| パッケージ | 追従元 | 配布物の用意 |
-| --- | --- | --- |
-| `hermes-desktop-light` | 公式Desktop Windows **stable** | 公式stableのexact sourceからLightをビルド |
-| `hermes-desktop-light-canary` | 公式Light Windows **canary** | 公式Light x64 MSIXを展開し、Scoop用に再梱包（Electronの自前ビルドなし） |
-
-どちらも公式配布物ではなくunsignedです。ローカルのPythonやagentは含まず、既存のHermes gatewayへ接続します。更新はScoopが行い、2つのパッケージは別のshortcut・manifestなので同時にインストールできます。
-
-### 何を確認しているか
-
-| 対象 | 確認内容 |
+| パッケージ | 特徴 |
 | --- | --- |
-| 共通 | 公式feed・tag・配布物の対応とSHA256、ローカルagentが含まれないこと、MIT/第三者ライセンス通知、配布物の構成 |
-| stable | exact sourceからのビルド、native起動確認、Scoopでの更新とremote gatewayの受入確認。すべて成功した場合だけ公開 |
-| canary | 公式Light x64 MSIXの取得とSHA256照合、Scoopが更新を所有する設定への切り替え、ライセンス通知、再梱包物の静的チェック。native起動やgateway受入は行わない |
-| 公開後 | 汎用のBucket installで`scoop install`/uninstall、Autoupdate validationで更新URL・SHA256を確認 |
+| `hermes-desktop-light` | 公式stableからbucketでビルド。安定版向け |
+| `hermes-desktop-light-canary` | 公式canaryのLight MSIXをそのまま使用。早めに試したい方向け |
 
-canaryは公式MSIX自体を上流のビルド・検証済み配布物として扱い、このbucketが加える再梱包部分だけを静的に確認します。そのため、再梱包後のアプリ起動やgateway接続は自動テストしていません。既知の限界は[Hermes Desktop Lightの検証](docs/hermes-desktop-light-verification.md)に記載しています。
+- 公式の配布チャネルではなく、unsignedです
+- 更新は `scoop update <アプリ名>`。アプリ内の更新UIではなくScoopで管理します
+- 2つは別々にインストールでき、同時に使えます
+- canaryのライセンス類は公式MSIXのものをそのまま使います
+
+### 確認していること
+
+- 公式の配布元とtag・配布物の対応、URL・SHA256
+- stable: ソースからのビルド、ライセンス通知、起動、Scoop更新、gateway接続
+- canary: manifestが公式MSIXのURL・SHA256を直接指すこと、Scoopで展開・更新できる構成。インストール時にローカルagentが含まれないことと、更新をScoop側で扱えることを確認
+- 公開後: Windowsでの`scoop install`/uninstall、更新URL・SHA256・展開先の確認
+
+canaryはnative起動やgateway接続の自動テストをしていません。確認内容と既知の限界は[Hermes Desktop Lightの検証](docs/hermes-desktop-light-verification.md)にまとめています。
 
 ## 🛠️ メンテナンス
 

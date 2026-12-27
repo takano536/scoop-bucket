@@ -302,10 +302,10 @@ class NoticeTests(unittest.TestCase):
             self.assertIn('fixture-package@1.0.0', notice_text)
 
     def test_notice_metadata_satisfies_publish_artifact_contract(self):
-        version = 'v0.21.6+canary.20261009T070410Z'
+        version = 'v0.22.0-rc.3'
         commit = 'a' * 40
         conditions = 'b' * 64
-        tag = 'v0.21.6+canary.20261009T070410Z'
+        tag = 'rc.3-v0.22.0'
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             source = root / 'source'
@@ -347,7 +347,7 @@ class NoticeTests(unittest.TestCase):
             (pack / 'LICENSE.electron.txt').write_text('Electron license', encoding='utf-8')
             (pack / 'LICENSES.chromium.html').write_text('<html>Chromium</html>', encoding='utf-8')
             artifact = root / publisher.artifact_name(publisher.APP, version)
-            executable = 'hermes-light-canary.exe'
+            executable = 'Hermes Light.exe'
             with zipfile.ZipFile(artifact, 'w') as archive:
                 archive.writestr(executable, b'fixture')
                 archive.writestr('resources/app.asar', b'fixture')
@@ -364,11 +364,11 @@ class NoticeTests(unittest.TestCase):
                 'schema': 2, 'upstream': publisher.UPSTREAM, 'version': version,
                 'sourceRef': commit, 'commit': commit, 'preview': False,
                 'development': True, 'channel': 'desktop-release',
-                'distribution': 'unofficial-light', 'upstreamChannel': 'canary',
+                'distribution': 'unofficial-light', 'upstreamChannel': 'stable',
                 'desktopTag': tag, 'desktopVersion': '26.1009.7.410',
                 'payload': 'light', 'updateMechanism': 'external', 'artifact': artifact.name,
                 'executable': executable,
-                'smoke': publisher.SMOKE_BY_CHANNEL['canary'],
+                'smoke': publisher.SMOKE_BY_CHANNEL['stable'],
                 'conditionsFingerprint': conditions, 'notices': metadata,
                 'sha256': hashlib.sha256(artifact.read_bytes()).hexdigest(),
             }
