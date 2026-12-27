@@ -62,9 +62,9 @@ scoop install takano536/<アプリ名>
 | パッケージ | 追従元 | 配布物の用意 |
 | --- | --- | --- |
 | `hermes-desktop-light` | 公式Desktop Windows **stable** | 公式stableのexact sourceからLightをビルド |
-| `hermes-desktop-light-canary` | 公式Light Windows **canary** | 公式Light x64 MSIXを展開し、Scoop用に再梱包（Electronの自前ビルドなし） |
+| `hermes-desktop-light-canary` | 公式Light Windows **canary** | 公式ビルドのLight x64 MSIXを展開し、Scoop用に再梱包（Electronの自前ビルドなし） |
 
-どちらも公式配布物ではなくunsignedです。ローカルのPythonやagentは含まず、既存のHermes gatewayへ接続します。更新はScoopが行い、2つのパッケージは別のshortcut・manifestなので同時にインストールできます。
+stableは公式ソースからのビルド、canaryは公式ビルドMSIXの再梱包ですが、配布物はいずれも公式の署名付き配布物ではなくunsignedです。ローカルのPythonやagentは含まず、既存のHermes gatewayへ接続します。更新はScoopが行い、2つのパッケージは別のshortcut・manifestなので同時にインストールできます。
 
 ### 何を確認しているか
 
@@ -72,10 +72,10 @@ scoop install takano536/<アプリ名>
 | --- | --- |
 | 共通 | 公式feed・tag・配布物の対応とSHA256、ローカルagentが含まれないこと、MIT/第三者ライセンス通知、配布物の構成 |
 | stable | exact sourceからのビルド、native起動確認、Scoopでの更新とremote gatewayの受入確認。すべて成功した場合だけ公開 |
-| canary | 公式Light x64 MSIXの取得とSHA256照合、Scoopが更新を所有する設定への切り替え、ライセンス通知、再梱包物の静的チェック。native起動やgateway受入は行わない |
+| canary | 公式ビルドのLight x64 MSIXの取得とSHA256照合、Scoopが更新を所有する設定への切り替え、ライセンス通知、再梱包物の静的チェック。native起動やgateway受入は行わない |
 | 公開後 | 汎用のBucket installで`scoop install`/uninstall、Autoupdate validationで更新URL・SHA256を確認 |
 
-canaryは公式MSIX自体を上流のビルド・検証済み配布物として扱い、このbucketが加える再梱包部分だけを静的に確認します。そのため、再梱包後のアプリ起動やgateway接続は自動テストしていません。既知の限界は[Hermes Desktop Lightの検証](docs/hermes-desktop-light-verification.md)に記載しています。
+canaryは上流の公式ビルドであるLight x64 MSIXを土台にし、このbucketが加える再梱包部分だけを静的に確認します。そのため、再梱包後のアプリ起動やgateway接続は自動テストしていません。既知の限界は[Hermes Desktop Lightの検証](docs/hermes-desktop-light-verification.md)に記載しています。
 
 ## 🛠️ メンテナンス
 

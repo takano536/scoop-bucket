@@ -21,7 +21,7 @@
 共通として、公式配布元との対応、配布物のSHA256、ローカルagentが含まれないこと、ライセンス通知、配布物の構成を確認します。
 
 - stable: exact sourceからのビルド、native起動確認、Scoopでの更新とremote gatewayの受入確認を行う
-- canary: 公式Light x64 MSIXの取得とSHA256照合、Scoopが更新を所有する設定への切り替え、ライセンス通知、再梱包物の静的チェックを行う。native起動やgateway受入は行わない
+- canary: 公式ビルドのLight x64 MSIXの取得とSHA256照合、Scoopが更新を所有する設定への切り替え、ライセンス通知、再梱包物の静的チェックを行う。native起動やgateway受入は行わない
 
 公開に必要な確認がすべて成功した場合だけReleaseを作成し、manifestとアプリ一覧を更新します。失敗・skip時は現在のmanifestを変更せず、同じ上流版をやり直す場合も公開済みassetを再利用または上書きしません。
 
