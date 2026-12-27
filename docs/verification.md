@@ -17,9 +17,9 @@ Autoupdate validationはインストールを行わず、ダウンロードし�
 | --- | --- | --- |
 | 共通 | 公式feed・tag・配布物の対応とSHA256、ローカルagentが含まれないこと、MIT/第三者ライセンス通知、配布物の構成 | 汎用Bucket installによる`scoop install`/uninstall、Autoupdate validationによる更新URL・SHA256の確認 |
 | stable | exact sourceからのビルド、native起動確認、Scoopでの更新とremote gatewayの受入確認 | 上記の共通確認 |
-| canary | 公式Light x64 MSIXの取得・SHA256照合、Scoopが更新を所有する設定への切り替え、ライセンス通知、再梱包物の静的チェック | 上記の共通確認 |
+| canary | 公式ビルドのLight x64 MSIXの取得・SHA256照合、Scoopが更新を所有する設定への切り替え、ライセンス通知、再梱包物の静的チェック | 上記の共通確認 |
 
-stableは公開前にnative起動とgateway受入の証拠が必要です。canaryは公式MSIXを上流の検証済み配布物として扱い、このbucketの再梱包差分だけを静的に確認するため、native起動やgateway受入は行いません。
+stableは公開前にnative起動とgateway受入の証拠が必要です。canaryは上流の公式ビルドであるMSIXを土台にし、このbucketの再梱包差分だけを静的に確認するため、native起動やgateway受入は行いません。
 
 ## 失敗時と公開後
 
