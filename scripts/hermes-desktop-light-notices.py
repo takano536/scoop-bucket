@@ -1118,9 +1118,11 @@ def fallback_production_packages(source: Path) -> list[tuple[str, Path]]:
 
 
 def app_owned_source(source: Path, path: Path) -> bool:
-    # Desktop は同梱画像を docs サイトの静的ディレクトリから参照する（catalog の artwork など）。
-    # 現行レイアウトの apps/docs/public と stable が使う旧 website/static を first-party ソースとして扱う。
+    # Desktop は同梱画像を docs サイトの静的ディレクトリや agent-catalog から参照する
+    # （catalog の artwork、agent の avatar など）。現行レイアウトの apps/docs/public、
+    # agent-catalog と stable が使う旧 website/static を first-party ソースとして扱う。
     roots = (
+        source / "agent-catalog",
         source / "apps" / "desktop",
         source / "apps" / "docs" / "public",
         source / "scripts",
